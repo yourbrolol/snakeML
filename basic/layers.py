@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 from basic.initializers import Constant
 from basic.utils import im2col
 from debug import get_logger, operation_context
-from structs import Array
+from structs import Array, ArrayLike
 
 logger = get_logger(__name__)
 
@@ -78,7 +78,7 @@ class Linear(Layer):
         self.params["w"] = initializer([output_dim, input_dim], input_dim, output_dim)
         self.params["b"] = Constant()(0, [output_dim])
 
-    def forward(self, input_data: Any) -> Array:
+    def forward(self, input_data: Any) -> ArrayLike:
         """Compute the forward pass for the linear transformation.
 
         Args:
@@ -88,7 +88,9 @@ class Linear(Layer):
             ``w.matmul(input) + b`` with shapes broadcast per ``b``.
         """
         self.input = (
-            Array(input_data) if not isinstance(input_data, Array) else input_data
+            Array(input_data)
+            if not isinstance(input_data, ArrayLike)
+            else input_data
         )
         with operation_context(
             "linear.forward",
@@ -101,7 +103,7 @@ class Linear(Layer):
             out = (self.params["w"].matmul(self.input)) + self.params["b"]
             return out
 
-    def backward(self, loss_grad: Any) -> Array:
+    def backward(self, loss_grad: Any) -> ArrayLike:
         """Compute gradients with respect to weights, bias, and input.
 
         Populates ``grads["w"]`` (outer product with the cached input) and
@@ -113,7 +115,11 @@ class Linear(Layer):
         Returns:
             Gradient w.r.t. the layer input, ``w.T.matmul(grad)``.
         """
-        grad = Array(loss_grad) if not isinstance(loss_grad, Array) else loss_grad
+        grad = (
+            Array(loss_grad)
+            if not isinstance(loss_grad, ArrayLike)
+            else loss_grad
+        )
         self.grads["w"] = grad.outer(self.input)
         self.grads["b"] = grad
         logger.debug("linear backward grad=%s", grad.shape, operation="linear.backward")

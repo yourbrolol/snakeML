@@ -38,11 +38,28 @@ class Value(ValueMixins):
             if node.requires_grad:
                 node._backward()
 
+    @property
+    def shape(self):
+        return self.data.shape
+
+    @property
+    def ndim(self) -> int:
+        return self.data.ndim
+
+    @property
+    def size(self) -> int:
+        return self.data.size
+
+    @property
+    def dtype(self) -> str:
+        return self.data.dtype
+
     def __repr__(self) -> str:
         return f"Value(data={self.data})"
 
 
-x, w, b = Value(1, False), Value(3, True), Value(5, True)
-y = w * x + b
-y.backward()
-print(w.grad, x.grad, b.grad)
+if __name__ == "__main__":
+    x, w, b = Value(1, False), Value(3, True), Value(5, True)
+    y = w * x + b
+    y.backward()
+    print(w.grad, x.grad, b.grad)

@@ -18,7 +18,7 @@ from debug import (
 )
 from debug.errors import OperationError
 from debug.validator import ensure_type
-from structs import Array
+from structs import Array, ArrayLike
 
 logger = get_logger(__name__)
 
@@ -48,7 +48,7 @@ class MSE(Loss):
     def __init__(self) -> None:
         super().__init__("MSELoss")
 
-    def forward(self, y_pred: Array, y_true: Array) -> Array:
+    def forward(self, y_pred: ArrayLike, y_true: ArrayLike) -> ArrayLike:
         """Compute the Mean Squared Error loss between predicted and ground truth values.
 
         Args:
@@ -67,10 +67,10 @@ class MSE(Loss):
             logger.debug("enter forward; y_true=%s", summarize_diagnostics(y_true))
             # runtime type check (useful when inputs may be plain lists)
             try:
-                if not isinstance(y_true, Array):
+                if not isinstance(y_true, ArrayLike):
                     y_true = Array(y_true)
-                ensure_type(y_pred, Array, name="y_pred")
-                ensure_type(y_true, Array, name="y_true")
+                ensure_type(y_pred, ArrayLike, name="y_pred")
+                ensure_type(y_true, ArrayLike, name="y_true")
             except Exception as e:
                 # attach current debug context to the raised OperationError
                 ctx = current_context()
@@ -91,7 +91,7 @@ class MSE(Loss):
             logger.info("forward diagnostics: %s", summarize_diagnostics(out))
             return out
 
-    def backward(self, y_pred: Array, y_true: Array) -> Array:
+    def backward(self, y_pred: ArrayLike, y_true: ArrayLike) -> ArrayLike:
         """Compute the gradient of MSE loss with respect to predictions.
 
         Args:
@@ -104,7 +104,7 @@ class MSE(Loss):
         with operation_context("MSE.backward"):
             logger.debug("enter backward; y_pred=%s", summarize_diagnostics(y_pred))
             try:
-                if not isinstance(y_true, Array):
+                if not isinstance(y_true, ArrayLike):
                     y_true = Array(y_true)
             except Exception as e:
                 logger.error("backward input conversion failed: %s", e)
