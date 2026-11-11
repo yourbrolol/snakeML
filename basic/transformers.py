@@ -75,7 +75,7 @@ class Embedding(Layer):
             tokens = list(range(len(grad)))
         self._last_token = tokens[-1] if tokens else 0
         for token, g in zip(tokens, grad):
-            self.grads["w"][token] += g
+            self.grads["w"][token] += (Array(g) if not isinstance(g, Array) else g)
         return None
 
 
@@ -124,7 +124,7 @@ class PosEmbedding(Layer):
             ``grad`` unchanged (positions are inputs, not parameters).
         """
         for pos, g in zip(self.input, grad):
-            self.grads["w"][pos] += g
+            self.grads["w"][pos] += (Array(g) if not isinstance(g, Array) else g)
         return grad
 
 

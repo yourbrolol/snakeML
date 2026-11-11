@@ -162,6 +162,46 @@ def tanh(module: Any, *args: Any, **kwargs: Any) -> Any:
     return module.tanh(*args, **kwargs)
 
 
+@route
+def log2(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.log2(*args, **kwargs)
+
+
+@route
+def log10(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.log10(*args, **kwargs)
+
+
+@route
+def square(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.square(*args, **kwargs)
+
+
+@route
+def floor(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.floor(*args, **kwargs)
+
+
+@route
+def ceil(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.ceil(*args, **kwargs)
+
+
+@route
+def round(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.round(*args, **kwargs)
+
+
+@route
+def clip(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.clip(*args, **kwargs)
+
+
+@route
+def sign(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.sign(*args, **kwargs)
+
+
 @route(default="_gen")
 def normal(module: Any, *args: Any, **kwargs: Any) -> Any:
     return module.normal(*args, **kwargs)
@@ -212,37 +252,117 @@ def variance_axis(module: Any, *args: Any, **kwargs: Any) -> Any:
     return module.variance_axis(*args, **kwargs)
 
 
+@route
+def min(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.min(*args, **kwargs)
+
+
+@route
+def min_axis(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.min_axis(*args, **kwargs)
+
+
+@route
+def prod(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.prod(*args, **kwargs)
+
+
+@route
+def prod_axis(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.prod_axis(*args, **kwargs)
+
+
+@route
+def argmax(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.argmax(*args, **kwargs)
+
+
+@route
+def argmax_axis(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.argmax_axis(*args, **kwargs)
+
+
+@route
+def argmin(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.argmin(*args, **kwargs)
+
+
+@route
+def argmin_axis(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.argmin_axis(*args, **kwargs)
+
+
+@route
+def count_nonzero(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.count_nonzero(*args, **kwargs)
+
+
+@route
+def count_nonzero_axis(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.count_nonzero_axis(*args, **kwargs)
+
+
+@route
+def norm(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.norm(*args, **kwargs)
+
+
+@route
+def norm_axis(module: Any, *args: Any, **kwargs: Any) -> Any:
+    return module.norm_axis(*args, **kwargs)
+
+
 __all__ = [
     "abs",
     "acos",
+    "argmax",
+    "argmax_axis",
+    "argmin",
+    "argmin_axis",
     "asin",
     "atan",
     "broadcast",
+    "ceil",
     "cholesky",
+    "clip",
     "concatenate",
     "cos",
     "cosh",
+    "count_nonzero",
+    "count_nonzero_axis",
     "cross",
     "det",
     "elementwise",
     "exp",
     "flip",
+    "floor",
     "inverse",
     "log",
+    "log2",
+    "log10",
     "matmul",
     "matvec",
     "max",
     "max_axis",
     "mean",
     "mean_axis",
+    "min",
+    "min_axis",
+    "norm",
+    "norm_axis",
     "normal",
     "outer",
+    "prod",
+    "prod_axis",
     "permute",
+    "round",
+    "sign",
     "sin",
     "sinh",
     "solve",
     "split",
     "sqrt",
+    "square",
     "stack",
     "std",
     "sum",

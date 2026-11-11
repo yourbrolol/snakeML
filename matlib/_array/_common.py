@@ -63,6 +63,9 @@ def flat_values(value: Any) -> Tuple[List[Any], Shape]:
         data = value.data
         if is_buffer(data):
             return list(data.buffer), tuple(value.shape)
+        if is_array_like(data) or isinstance(data, (list, tuple)):
+            values, _ = flat_values(data)
+            return values, tuple(value.shape)
         return flatten_nested(data), tuple(value.shape)
     if is_buffer(value):
         return list(value.buffer), (len(value),)
@@ -162,6 +165,9 @@ def as_array(value: Any) -> Any:
         return array_from(value.buffer, (len(value),))
     if isinstance(value, (list, tuple)):
         return Array(value)
+    if is_array_like(value):
+        values, shape = flat_values(value)
+        return array_from(values, shape)
     return array_from([value], ())
 
 

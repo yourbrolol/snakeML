@@ -7,8 +7,7 @@ from typing import Any, Optional, Union
 
 from debug import get_logger
 from debug.errors import ShapeError
-from matlib._array import broadcasting, linalg
-from matlib._array import ops as matlib_ops
+from matlib import protocol as matlib
 from structs.dtypes import BinaryOp, Self
 
 from .protocol import ArrayProtocol
@@ -39,7 +38,7 @@ class ArrayMathOps(ArrayProtocol):
         Raises:
             ShapeError: If the two shapes cannot be broadcast together.
         """
-        result = broadcasting.elementwise(self, other, op)
+        result = matlib.elementwise(self, other, op)
         if isinstance(result, self.__class__):
             return result
         if hasattr(result, "data") and hasattr(result, "shape"):
@@ -335,7 +334,7 @@ class ArrayMathOps(ArrayProtocol):
         Returns:
             Self: A new array with the magnitude of every element.
         """
-        return self._wrap_result(matlib_ops.abs(self))
+        return self._wrap_result(matlib.abs(self))
 
     # ----------------------------------------------------------------- #
     # In-place arithmetic dunders
@@ -429,7 +428,7 @@ class ArrayMathOps(ArrayProtocol):
         Raises:
             ShapeError: If the contracted dimensions do not match.
         """
-        return self._wrap_result(linalg.tensordot(self, other, axes=axes))
+        return self._wrap_result(matlib.tensordot(self, other, axes=axes))
 
     def inner(self, other: Any) -> Self:
         """Inner product: the sum of element-wise products.
@@ -466,7 +465,7 @@ class ArrayMathOps(ArrayProtocol):
         Raises:
             ShapeError: If the inner dimensions do not match.
         """
-        return self._wrap_result(linalg.matvec(self, other))
+        return self._wrap_result(matlib.matvec(self, other))
 
     def matmul(self, other: Any) -> Self:
         """Matrix multiplication, broadcasting over any leading batch axes.
@@ -481,7 +480,7 @@ class ArrayMathOps(ArrayProtocol):
         Raises:
             ShapeError: If the contracted dimensions disagree.
         """
-        return self._wrap_result(linalg.matmul(self, other))
+        return self._wrap_result(matlib.matmul(self, other))
 
     def outer(self, other: Any) -> Self:
         """Outer product of the flattened operands.
@@ -495,7 +494,7 @@ class ArrayMathOps(ArrayProtocol):
         Raises:
             ShapeError: If either operand is 0-d.
         """
-        return self._wrap_result(linalg.outer(self, other))
+        return self._wrap_result(matlib.outer(self, other))
 
     def __matmul__(self, other: Any) -> Self:
         """Dispatches ``self @ other`` to :meth:`matmul`.
@@ -529,7 +528,7 @@ class ArrayMathOps(ArrayProtocol):
         Returns:
             Self: A new array of ``e ** x`` values, shape unchanged.
         """
-        return self._wrap_result(matlib_ops.exp(self))
+        return self._wrap_result(matlib.exp(self))
 
     def log(self) -> Self:
         """Element-wise natural logarithm.
@@ -541,7 +540,7 @@ class ArrayMathOps(ArrayProtocol):
             ValueError: If any element is negative.
             ZeroDivisionError: If any element is ``0``.
         """
-        return self._wrap_result(matlib_ops.log(self))
+        return self._wrap_result(matlib.log(self))
 
     def log2(self) -> Self:
         """Element-wise base-2 logarithm.
@@ -553,7 +552,7 @@ class ArrayMathOps(ArrayProtocol):
             ValueError: If any element is negative.
             ZeroDivisionError: If any element is ``0``.
         """
-        return self._wrap_result(matlib_ops.log2(self))
+        return self._wrap_result(matlib.log2(self))
 
     def log10(self) -> Self:
         """Element-wise base-10 logarithm.
@@ -565,7 +564,7 @@ class ArrayMathOps(ArrayProtocol):
             ValueError: If any element is negative.
             ZeroDivisionError: If any element is ``0``.
         """
-        return self._wrap_result(matlib_ops.log10(self))
+        return self._wrap_result(matlib.log10(self))
 
     def sqrt(self) -> Self:
         """Element-wise square root.
@@ -576,7 +575,7 @@ class ArrayMathOps(ArrayProtocol):
         Raises:
             ValueError: If any element is negative.
         """
-        return self._wrap_result(matlib_ops.sqrt(self))
+        return self._wrap_result(matlib.sqrt(self))
 
     def square(self) -> Self:
         """Element-wise squaring.
@@ -584,7 +583,7 @@ class ArrayMathOps(ArrayProtocol):
         Returns:
             Self: A new array with every element multiplied by itself.
         """
-        return self._wrap_result(matlib_ops.square(self))
+        return self._wrap_result(matlib.square(self))
 
     def abs(self) -> Self:
         """Element-wise absolute value.
@@ -592,7 +591,7 @@ class ArrayMathOps(ArrayProtocol):
         Returns:
             Self: A new array of magnitudes; the same result as ``abs(self)``.
         """
-        return self._wrap_result(matlib_ops.abs(self))
+        return self._wrap_result(matlib.abs(self))
 
     def sin(self) -> Self:
         """Element-wise sine.
@@ -600,7 +599,7 @@ class ArrayMathOps(ArrayProtocol):
         Returns:
             Self: A new array of ``sin(x)`` values.
         """
-        return self._wrap_result(matlib_ops.sin(self))
+        return self._wrap_result(matlib.sin(self))
 
     def cos(self) -> Self:
         """Element-wise cosine.
@@ -608,7 +607,7 @@ class ArrayMathOps(ArrayProtocol):
         Returns:
             Self: A new array of ``cos(x)`` values.
         """
-        return self._wrap_result(matlib_ops.cos(self))
+        return self._wrap_result(matlib.cos(self))
 
     def tan(self) -> Self:
         """Element-wise tangent.
@@ -616,7 +615,7 @@ class ArrayMathOps(ArrayProtocol):
         Returns:
             Self: A new array of ``tan(x)`` values.
         """
-        return self._wrap_result(matlib_ops.tan(self))
+        return self._wrap_result(matlib.tan(self))
 
     def asin(self) -> Self:
         """Element-wise inverse sine.
@@ -627,7 +626,7 @@ class ArrayMathOps(ArrayProtocol):
         Raises:
             ValueError: If any element lies outside ``[-1, 1]``.
         """
-        return self._wrap_result(matlib_ops.asin(self))
+        return self._wrap_result(matlib.asin(self))
 
     def acos(self) -> Self:
         """Element-wise inverse cosine.
@@ -638,7 +637,7 @@ class ArrayMathOps(ArrayProtocol):
         Raises:
             ValueError: If any element lies outside ``[-1, 1]``.
         """
-        return self._wrap_result(matlib_ops.acos(self))
+        return self._wrap_result(matlib.acos(self))
 
     def atan(self) -> Self:
         """Element-wise inverse tangent.
@@ -646,7 +645,7 @@ class ArrayMathOps(ArrayProtocol):
         Returns:
             Self: A new array of ``atan(x)`` values in ``(-pi/2, pi/2)``.
         """
-        return self._wrap_result(matlib_ops.atan(self))
+        return self._wrap_result(matlib.atan(self))
 
     def atan2(self, other: Any) -> Self:
         """Element-wise two-argument inverse tangent with broadcasting.
@@ -666,7 +665,7 @@ class ArrayMathOps(ArrayProtocol):
         Returns:
             Self: A new array of ``sinh(x)`` values.
         """
-        return self._wrap_result(matlib_ops.sinh(self))
+        return self._wrap_result(matlib.sinh(self))
 
     def cosh(self) -> Self:
         """Element-wise hyperbolic cosine.
@@ -674,7 +673,7 @@ class ArrayMathOps(ArrayProtocol):
         Returns:
             Self: A new array of ``cosh(x)`` values.
         """
-        return self._wrap_result(matlib_ops.cosh(self))
+        return self._wrap_result(matlib.cosh(self))
 
     def tanh(self) -> Self:
         """Element-wise hyperbolic tangent.
@@ -682,7 +681,7 @@ class ArrayMathOps(ArrayProtocol):
         Returns:
             Self: A new array of ``tanh(x)`` values.
         """
-        return self._wrap_result(matlib_ops.tanh(self))
+        return self._wrap_result(matlib.tanh(self))
 
     def floor(self) -> Self:
         """Element-wise floor (round toward negative infinity).
@@ -690,7 +689,7 @@ class ArrayMathOps(ArrayProtocol):
         Returns:
             Self: A new array of integral floors, dtype following the input.
         """
-        return self._wrap_result(matlib_ops.floor(self))
+        return self._wrap_result(matlib.floor(self))
 
     def ceil(self) -> Self:
         """Element-wise ceiling (round toward positive infinity).
@@ -698,7 +697,7 @@ class ArrayMathOps(ArrayProtocol):
         Returns:
             Self: A new array of integral ceilings, dtype following the input.
         """
-        return self._wrap_result(matlib_ops.ceil(self))
+        return self._wrap_result(matlib.ceil(self))
 
     def round(self, ndigits: Optional[int] = None) -> Self:
         """Element-wise rounding to the nearest value.
@@ -710,7 +709,7 @@ class ArrayMathOps(ArrayProtocol):
         Returns:
             Self: A new array of rounded values.
         """
-        return self._wrap_result(matlib_ops.round(self, ndigits))
+        return self._wrap_result(matlib.round(self, ndigits))
 
     def clip(
         self,
@@ -732,7 +731,7 @@ class ArrayMathOps(ArrayProtocol):
             ValueError: If both bounds are ``None``.
         """
         return self._wrap_result(
-            matlib_ops.clip(self, min_value=min_value, max_value=max_value)
+            matlib.clip(self, min_value=min_value, max_value=max_value)
         )
 
     def sign(self) -> Self:
@@ -741,7 +740,7 @@ class ArrayMathOps(ArrayProtocol):
         Returns:
             Self: A new array of ``-1``, ``0`` or ``1`` per element.
         """
-        return self._wrap_result(matlib_ops.sign(self))
+        return self._wrap_result(matlib.sign(self))
 
     # ----------------------------------------------------------------- #
     # Structural reductions
@@ -808,7 +807,7 @@ class ArrayMathOps(ArrayProtocol):
             ShapeError: If the input is not square.
             ZeroDivisionError: If the matrix is singular.
         """
-        return self._wrap_result(linalg.inverse(self))
+        return self._wrap_result(matlib.inverse(self))
 
     def det(self) -> Any:
         """Determinant of a square 2-D array.
@@ -819,7 +818,7 @@ class ArrayMathOps(ArrayProtocol):
         Raises:
             ShapeError: If the input is not 2-D and square.
         """
-        return linalg.det(self)
+        return matlib.det(self)
 
     def solve(self, other: Any) -> Any:
         """Solve the linear system ``self @ x = other``.
@@ -834,7 +833,7 @@ class ArrayMathOps(ArrayProtocol):
             ShapeError: If the dimensions are incompatible.
             ZeroDivisionError: If ``self`` is singular.
         """
-        return linalg.solve(self, other)
+        return matlib.solve(self, other)
 
     def pinv(self) -> Self:
         """Pseudo-inverse of a 2-D array.
@@ -844,7 +843,7 @@ class ArrayMathOps(ArrayProtocol):
             currently delegates to the exact :meth:`inverse` and therefore
             requires a square, non-singular input.
         """
-        return linalg.inverse(self)
+        return matlib.inverse(self)
 
     def cholesky(self) -> Any:
         """Cholesky decomposition ``A = L @ L.T``.
@@ -856,7 +855,7 @@ class ArrayMathOps(ArrayProtocol):
             ShapeError: If the input is not square or symmetric.
             ValueError: If the input is not positive definite.
         """
-        return linalg.cholesky(self)
+        return matlib.cholesky(self)
 
     def cross(self, other: Any) -> Any:
         """Cross product of two vectors (or arrays of stacked vectors).
@@ -870,7 +869,7 @@ class ArrayMathOps(ArrayProtocol):
         Raises:
             ShapeError: If the operands are not size 3 or their shapes differ.
         """
-        return linalg.cross(self, other)
+        return matlib.cross(self, other)
 
     # ----------------------------------------------------------------- #
     # Not yet implemented
