@@ -21,6 +21,8 @@ class Value(ValueMixins):
         self.label = label
 
     def backward(self):
+        # TODO: swap recursion for while loop because stackoverflow exists
+
         topo = []
         visited = set()
 
