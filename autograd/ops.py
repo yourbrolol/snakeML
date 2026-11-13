@@ -41,6 +41,23 @@ def _diag_mask(shape: tuple) -> Array:
     return Array([[1 if i == j else 0 for j in range(cols)] for i in range(rows)])
 
 
+def _expand_reduced(grad: Array, axis: Any, keepdims: bool) -> Array:
+    if axis is None:
+        return grad
+    return grad if keepdims else grad.unsqueeze(axis)
+
+
+def _extreme_backward(
+    value: Any, out: Any, data: Any, axis: Any, keepdims: bool
+) -> None:
+    # Creates a mask where each 1 means that the element was chosen
+    mask = value.data == data
+    g = _expand_reduced(out.grad, axis, keepdims)
+    count = mask.sum() if axis is None else mask.sum(axis=axis, keepdims=True)
+    # Distributes the gradient over the mask, so only chosen values affect it
+    value.grad += mask * (g / count)
+
+
 class ValueMathOps:
     data: Array
     grad: Array
@@ -55,7 +72,7 @@ class ValueMathOps:
 
     def _make(self, data: Any, children: tuple, op: str):
         cls: Any = self.__class__
-        return cls(data, True, children, op)
+        return cls(data, any(children.requires_grad == True), children, op)
 
     # ----------------------------------------------------------------- #
     # Arithmetic
@@ -179,9 +196,7 @@ class ValueMathOps:
         return self._unary("log", lambda out: 1.0 / self.data, "log")
 
     def log2(self):
-        return self._unary(
-            "log2", lambda out: 1.0 / (self.data * math.log(2)), "log2"
-        )
+        return self._unary("log2", lambda out: 1.0 / (self.data * math.log(2)), "log2")
 
     def log10(self):
         return self._unary(
@@ -327,8 +342,22 @@ class ValueMathOps:
         raise NotImplementedError
 
     def max(self, axis=None, keepdims=False):
-        # TODO: Implement me!
-        raise NotImplementedError
+        data = self.data.max(axis=axis, keepdims=keepdims)
+        out = self._make(data, (self,), "max")
+
+        out._backward = lambda: _extreme_backward(
+            self, out=out, data=data, axis=axis, keepdims=keepdims
+        )
+        return out
+
+    def min(self, axis=None, keepdims=False):
+        data = self.data.min(axis=axis, keepdims=keepdims)
+        out = self._make(data, (self,), "max")
+
+        out._backward = lambda: _extreme_backward(
+            self, out=out, data=data, axis=axis, keepdims=keepdims
+        )
+        return out
 
     def argmax(self, axis=None, keepdims=False):
         # TODO: Implement me!
@@ -362,6 +391,8 @@ class ValueMathOps:
             grad = out.grad
             a, b = self.data, other.data
             a_ndim, b_ndim = a.ndim, b.ndim
+
+            # FIX: Opencode what the fuck are these if's???
 
             if a_ndim == 0 and b_ndim == 0:
                 self.grad += grad * b
@@ -415,12 +446,8 @@ class ValueMathOps:
 
         def _backward():
             grad = out.grad
-            self.grad += _reshape_like(
-                grad.matmul(other.data.flatten()), self.data
-            )
-            other.grad += _reshape_like(
-                self.data.flatten().matmul(grad), other.data
-            )
+            self.grad += _reshape_like(grad.matmul(other.data.flatten()), self.data)
+            other.grad += _reshape_like(self.data.flatten().matmul(grad), other.data)
 
         out._backward = _backward
         return out

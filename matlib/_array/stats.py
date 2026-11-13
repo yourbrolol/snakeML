@@ -199,12 +199,17 @@ def _reduce_axis(
     reduce_fn: Callable[[Iterable[Any]], Any],
     keepdims: bool = False,
 ) -> Any:
-    """Apply *reduce_fn* along a single axis of an Array-like object."""
+    """Apply *reduce_fn* along a single axis of an Array-like object.
+    Example: arr=[[1,2], [3,4]], axis=0 (vertical), reduce_fn = sum, keepdims = False -> [4, 6] (summed collumns)"""
+
+    # FIX: Misbehaves with non C-order Arrays + feels unoptimized, needs investigation.
+
     values, shape = flat_values(array)
     ndim = len(shape)
     if ndim == 0:
         return reduce_fn(values)
 
+    # Iterate over the shape, preserve same ndim if keepdims = True, reduce it otherwise
     axis = axis % ndim
     if keepdims:
         out_shape = tuple(1 if i == axis else dim for i, dim in enumerate(shape))
@@ -214,11 +219,15 @@ def _reduce_axis(
     if not out_shape:
         return reduce_fn(values)
 
+    # Create a new Array and iterate over the output shape, reducing an axis by using a given function
+    # "Out" stays for "output", "in" stays for "input"
     out_values: List[Any] = []
     for out_index in range(size_of(out_shape)):
+        # Collect the data for one flat output index and insert it
         out_coords = coords_from_flat(out_index, out_shape)
         collected: List[Any] = []
         for position in range(shape[axis]):
+            # Collect the data for the axis being reduced
             if keepdims:
                 in_coords = list(out_coords)
                 in_coords[axis] = position
