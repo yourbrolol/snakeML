@@ -72,7 +72,7 @@ class ValueMathOps:
 
     def _make(self, data: Any, children: tuple, op: str):
         cls: Any = self.__class__
-        return cls(data, any(children.requires_grad == True), children, op)
+        return cls(data, any(child.requires_grad for child in children), children, op)
 
     # ----------------------------------------------------------------- #
     # Arithmetic
@@ -334,12 +334,26 @@ class ValueMathOps:
     # ----------------------------------------------------------------- #
 
     def sum(self, axis=None, keepdims=False):
-        # TODO: Implement me!
-        raise NotImplementedError
+        data = self.data.sum(axis=axis, keepdims=keepdims)
+        out = self._make(data, (self,), "sum")
+
+        def _backward():
+            self.grad += _expand_reduced(out.grad, axis, keepdims)
+
+        out._backward = _backward
+        return out
 
     def mean(self, axis=None, keepdims=False):
-        # TODO: Implement me!
-        raise NotImplementedError
+        data = self.data.mean(axis=axis, keepdims=keepdims)
+        out = self._make(data, (self,), "mean")
+
+        def _backward():
+            n = self.data.size if axis is None else self.data.shape[axis]
+
+            self.grad += _expand_reduced(out.grad / n, axis, keepdims)
+
+        out._backward = _backward
+        return out
 
     def max(self, axis=None, keepdims=False):
         data = self.data.max(axis=axis, keepdims=keepdims)
