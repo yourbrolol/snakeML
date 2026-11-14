@@ -357,6 +357,8 @@ class ValueMathOps:
         out._backward = _backward
         return out
 
+    # NOTE: _extreme_backward might waste computing power here
+
     def max(self, axis=None, keepdims=False):
         data = self.data.max(axis=axis, keepdims=keepdims)
         out = self._make(data, (self,), "max")
@@ -368,7 +370,7 @@ class ValueMathOps:
 
     def min(self, axis=None, keepdims=False):
         data = self.data.min(axis=axis, keepdims=keepdims)
-        out = self._make(data, (self,), "max")
+        out = self._make(data, (self,), "min")
 
         out._backward = lambda: _extreme_backward(
             self, out=out, data=data, axis=axis, keepdims=keepdims
@@ -376,8 +378,18 @@ class ValueMathOps:
         return out
 
     def argmax(self, axis=None, keepdims=False):
-        # TODO: Implement me!
-        raise NotImplementedError
+        data = self.data.argmax(axis=axis, keepdims=keepdims)
+        out = self._make(data, (self,), "argmax")
+
+        out._backward = lambda: self.grad + out.grad
+        return out
+
+    def argmin(self, axis=None, keepdims=False):
+        data = self.data.argmin(axis=axis, keepdims=keepdims)
+        out = self._make(data, (self,), "argmin")
+
+        out._backward = lambda: self.grad + out.grad
+        return out
 
     # ----------------------------------------------------------------- #
     # Shape
@@ -556,9 +568,7 @@ class ValueMathOps:
         out = self._make(data, (self,), "det")
 
         def _backward():
-            if self.data.ndim == 0:
-                self.grad += out.grad
-            elif self.data.shape == (1, 1):
+            if self.data.ndim == 0 or self.data.shape == (1, 1):
                 self.grad += out.grad
             else:
                 self.grad += out.grad * out.data * self.data.inverse().T
