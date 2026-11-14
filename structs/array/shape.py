@@ -201,9 +201,7 @@ class ArrayShapeOps(ArrayProtocol):
             for ax in axis:
                 resolved = ax + self.ndim if ax < 0 else ax
                 if resolved < 0 or resolved >= self.ndim:
-                    logger.error(
-                        "invalid axis for squeeze", axis=ax, ndim=self.ndim
-                    )
+                    logger.error("invalid axis for squeeze", axis=ax, ndim=self.ndim)
                     raise ShapeError(
                         f"Axis {ax} is out of bounds for array of dimension {self.ndim}."
                     )
@@ -361,6 +359,7 @@ class ArrayShapeOps(ArrayProtocol):
         Raises:
             ShapeError: If an explicit axis order is invalid.
         """
+        # NOTE: for some damn reason it also does permute's job. Rather a frontend bug, but okay.
         dims = _as_dims(axes)
         if not dims:
             dims = tuple(range(self.ndim - 1, -1, -1))
@@ -436,7 +435,9 @@ class ArrayShapeOps(ArrayProtocol):
                 strides[i] = 0
         return self._array_view(target_shape, strides)
 
-    def repeat(self, repeats: Union[int, Sequence[int]], axis: Optional[int] = None) -> Self:
+    def repeat(
+        self, repeats: Union[int, Sequence[int]], axis: Optional[int] = None
+    ) -> Self:
         """Repeat elements along an axis.
 
         Args:
@@ -510,9 +511,7 @@ class ArrayShapeOps(ArrayProtocol):
                 for coord, src_dim in zip(out_coords, src_shape)
             ]
             values.append(
-                source_values[
-                    _flat_from_coords(src_coords[-self.ndim :], self.shape)
-                ]
+                source_values[_flat_from_coords(src_coords[-self.ndim :], self.shape)]
                 if self.ndim
                 else source_values[0]
             )

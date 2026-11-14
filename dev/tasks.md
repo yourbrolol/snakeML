@@ -4,6 +4,7 @@
 
 ### High
 - Make an autograd.
+- Revise the debug system and it's integration into the project
 
 ### Medium
 

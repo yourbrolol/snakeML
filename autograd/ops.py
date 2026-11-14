@@ -65,12 +65,14 @@ class ValueMathOps:
     _backward: Any
 
     def _coerce(self, other: Any):
+        """Wraps an Array into a ValueMathOps / Value."""
         if isinstance(other, ValueMathOps):
             return other
         cls: Any = self.__class__
         return cls(other if isinstance(other, Array) else Array(other))
 
     def _make(self, data: Any, children: tuple, op: str):
+        """Creates a new class, with proper requires_grad."""
         cls: Any = self.__class__
         return cls(data, any(child.requires_grad for child in children), children, op)
 
@@ -382,16 +384,51 @@ class ValueMathOps:
     # ----------------------------------------------------------------- #
 
     def reshape(self, *shape):
-        # TODO: Implement me!
-        raise NotImplementedError
+        data = self.data.reshape(*shape)
+        out = self._make(data, (self,), "reshape")
+        # TODO: perhaps add a orig_shape var here since data could be mutated later
+
+        def _backward():
+            self.grad += out.grad.reshape(self.data.shape)
+
+        out._backward = _backward
+        return out
 
     def transpose(self, *axes):
-        # TODO: Implement me!
-        raise NotImplementedError
+        # NOTE: neg axes don't work. Rather a matlib error than autograd
+        data = self.data.transpose(*axes)
+        out = self._make(data, (self,), "transpose")
+
+        def _backward():
+            # Basically an argsort one liner
+            dims = (
+                axes[0]
+                if len(axes) == 1 and isinstance(axes[0], (tuple, list))
+                else axes
+            )
+            if not dims:
+                dims = tuple(range(self.data.ndim - 1, -1, -1))
+            inv_axes = tuple(dims.index(i) for i in range(len(dims)))
+            self.grad += out.grad.transpose(inv_axes)
+
+        out._backward = _backward
+        return out
 
     def squeeze(self, axis=None):
-        # TODO: Implement me!
-        raise NotImplementedError
+        data = self.data.squeeze(axis)
+        out = self._make(data, (self,), "squeeze")
+
+        def _backward():
+            if axis is None:
+                dropped = (
+                    index for index, dim in enumerate(self.data.shape) if dim == 1
+                )
+            else:
+                dropped = axis
+            self.grad += out.grad.unsqueeze(dropped)
+
+        out._backward = _backward
+        return out
 
     # ----------------------------------------------------------------- #
     # Linear algebra
