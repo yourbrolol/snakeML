@@ -5,6 +5,7 @@
 ### High
 - Make an autograd.
 - Revise the debug system and it's integration into the project
+- Refactor kernels - only Arrays are accepted + kernels describe devices used not data types.
 
 ### Medium
 
