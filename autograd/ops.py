@@ -608,18 +608,125 @@ class ValueMathOps:
     # Decompositions
     # ----------------------------------------------------------------- #
 
+    # WARN: not entirely sure the thing my agent just wrote works, needs review
+
+    def _as_matrix(self, data):
+        return data if data.ndim >= 2 else data.reshape(1, 1)
+
     def cholesky(self):
-        # TODO: Implement me!
-        raise NotImplementedError
+        data = self._as_matrix(self.data)
+        out = self._make(self.data.cholesky(), (self,), "cholesky")
+
+        def _backward():
+            L = self._as_matrix(out.data)
+            gL = self._as_matrix(out.grad)
+            s = L.T.matmul(gL)
+            diag = _diag_matrix(s.diagonal(), L.shape)
+            phi = (
+                s * (Array.ones(L.shape) - Array.triu(Array.ones(L.shape), 1))
+                - 0.5 * diag
+            )
+            Linv = L.inverse()
+            grad_a = Linv.T.matmul(phi).matmul(Linv)
+            grad_a = 0.5 * (grad_a + grad_a.T)
+            self.grad += _reshape_like(grad_a, self.data)
+
+        out._backward = _backward
+        return out
 
     def svd(self):
-        # TODO: Implement me!
-        raise NotImplementedError
+        out = self._make(self.data.svd(), (self,), "svd")
+
+        def _backward():
+            # Universal SVD backward for out.data/out.grad as (U, S, Vh) or (U, S, V).
+            U, S, Vh = out.data
+            gU, gS, gVh = out.grad
+            U = self._as_matrix(U)
+            Vh = self._as_matrix(Vh)
+            V = Vh.T
+            gU = self._as_matrix(gU) if gU is not None else Array.zeros(U.shape)
+            gVh = self._as_matrix(gVh) if gVh is not None else Array.zeros(Vh.shape)
+            gV = gVh.T
+            if isinstance(gS, Array):
+                gS_mat = _diag_matrix(
+                    gS if gS.ndim == 1 else gS.diagonal(), (U.shape[1], V.shape[1])
+                )
+            else:
+                gS_mat = Array.zeros((U.shape[1], V.shape[1]))
+
+            s = S if isinstance(S, Array) else Array(S)
+            s_vec = s if s.ndim == 1 else s.diagonal()
+            n = s_vec.shape[0] if s_vec.ndim == 1 else len(s_vec.tolist())
+            s_list = s_vec.tolist() if hasattr(s_vec, "tolist") else list(s_vec)
+            F = Array(
+                [
+                    [
+                        0 if i == j else 1.0 / (s_list[j] ** 2 - s_list[i] ** 2)
+                        for j in range(n)
+                    ]
+                    for i in range(n)
+                ]
+            )
+            eye_k = _diag_mask((n, n))
+            Ut_gU = U.T.matmul(gU)
+            Vt_gV = V.T.matmul(gV)
+            term_u = F * (Ut_gU - Ut_gU.T)
+            term_v = F * (Vt_gV - Vt_gV.T)
+            middle = gS_mat + (term_u + term_v) * _diag_matrix(s_vec, (n, n))
+            grad_a = U.matmul(middle).matmul(V.T)
+            skew = 0.5 * (Ut_gU - Ut_gU.T) - 0.5 * (Vt_gV - Vt_gV.T)
+            grad_a += U.matmul(skew / _diag_matrix(s_vec, (n, n))).matmul(V.T)
+            self.grad += _reshape_like(grad_a, self.data)
+
+        out._backward = _backward
+        return out
 
     def qr(self):
-        # TODO: Implement me!
-        raise NotImplementedError
+        out = self._make(self.data.qr(), (self,), "qr")
+
+        def _backward():
+            # Universal QR backward for out.data/out.grad as (Q, R).
+            Q, R = out.data
+            gQ, gR = out.grad
+            Q = self._as_matrix(Q)
+            R = self._as_matrix(R)
+            gQ = self._as_matrix(gQ) if gQ is not None else Array.zeros(Q.shape)
+            gR = self._as_matrix(gR) if gR is not None else Array.zeros(R.shape)
+            M = R.matmul(gR.T) - gQ.T.matmul(Q)
+            tril = M * (Array.ones(M.shape) - Array.triu(Array.ones(M.shape), 1))
+            strict_lower = tril - _diag_matrix(tril.diagonal(), M.shape)
+            copyltu = strict_lower - strict_lower.T
+            rhs = gQ + Q.matmul(copyltu)
+            grad_a = rhs.matmul(R.T.inverse())
+            self.grad += _reshape_like(grad_a, self.data)
+
+        out._backward = _backward
+        return out
 
     def eig(self):
-        # TODO: Implement me!
-        raise NotImplementedError
+        out = self._make(self.data.eig(), (self,), "eig")
+
+        def _backward():
+            # Universal eig backward for out.data/out.grad as (w, V) with A V = V diag(w).
+            w, V = out.data
+            gw, gV = out.grad
+            V = self._as_matrix(V)
+            gV = self._as_matrix(gV) if gV is not None else Array.zeros(V.shape)
+            w_arr = w if isinstance(w, Array) else Array(w)
+            w_vec = w_arr if w_arr.ndim == 1 else w_arr.diagonal()
+            n = V.shape[0]
+            w_list = w_vec.tolist() if hasattr(w_vec, "tolist") else list(w_vec)
+            F = Array(
+                [
+                    [0 if i == j else 1.0 / (w_list[j] - w_list[i]) for j in range(n)]
+                    for i in range(n)
+                ]
+            )
+            Vinv = V.inverse()
+            gw_diag = _diag_matrix(gw if isinstance(gw, Array) else Array(gw), (n, n))
+            mid = F * (V.T.matmul(gV)) + gw_diag
+            grad_a = Vinv.T.matmul(mid).matmul(V.T)
+            self.grad += _reshape_like(grad_a, self.data)
+
+        out._backward = _backward
+        return out
