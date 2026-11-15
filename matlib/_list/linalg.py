@@ -305,7 +305,7 @@ def tensordot(
 
     for out_idx in indices(out_shape):
         a_free = out_idx[: len(free_a)]
-        b_free = out_idx[len(free_a):]
+        b_free = out_idx[len(free_a) :]
 
         total = 0
 
@@ -453,6 +453,7 @@ def cholesky(array: Any) -> List[List[float]]:
         ShapeError: If ``array`` is not ``(2, 2)`` or is not
             positive-definite.
     """
+    # NOTE: works only for 2x2, has to be for nxn. other functions also to be investigated
     logger.debug(
         "cholesky requested", ndim=array.ndim, shape=getattr(array, "shape", None)
     )

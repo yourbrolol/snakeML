@@ -43,7 +43,9 @@ def det(array: Any) -> Any:
     values, shape = flat_values(array)
     logger.debug("det requested", ndim=len(shape), shape=shape)
     if len(shape) != 2 or shape[0] != shape[1]:
-        logger.error("det only defined for square matrices", ndim=len(shape), shape=shape)
+        logger.error(
+            "det only defined for square matrices", ndim=len(shape), shape=shape
+        )
         raise ShapeError("determinant is only defined for square matrices")
     return _det_flat(values, shape[0])
 
@@ -93,7 +95,9 @@ def cross(a: Any, b: Any) -> Any:
     b_values, b_shape = flat_values(b)
     logger.debug("cross requested", a_shape=a_shape, b_shape=b_shape)
     if a_shape != (3,) or b_shape != (3,):
-        logger.error("cross only defined for 3D vectors", a_shape=a_shape, b_shape=b_shape)
+        logger.error(
+            "cross only defined for 3D vectors", a_shape=a_shape, b_shape=b_shape
+        )
         raise ShapeError("cross product is only defined for 3D vectors")
 
     return array_from(
@@ -148,11 +152,7 @@ def transpose(array: Any) -> Any:
 
     values, shape = flat_values(array)
     rows, cols = shape
-    result = [
-        values[row * cols + col]
-        for col in range(cols)
-        for row in range(rows)
-    ]
+    result = [values[row * cols + col] for col in range(cols) for row in range(rows)]
     return array_from(result, (cols, rows))
 
 
@@ -348,9 +348,7 @@ def matmul(a: Any, b: Any) -> Any:
             logger.error(
                 "matmul matrix shapes not aligned", a_shape=a_shape, b_shape=b_shape
             )
-            raise ShapeError(
-                f"Matrix shapes not aligned: {inner} != {inner_b}"
-            )
+            raise ShapeError(f"Matrix shapes not aligned: {inner} != {inner_b}")
         return array_from(
             [
                 sum(
@@ -364,9 +362,7 @@ def matmul(a: Any, b: Any) -> Any:
         )
 
     logger.error("matmul unsupported ranks", a_shape=a_shape, b_shape=b_shape)
-    raise ShapeError(
-        f"matmul is not implemented for shapes {a_shape} and {b_shape}"
-    )
+    raise ShapeError(f"matmul is not implemented for shapes {a_shape} and {b_shape}")
 
 
 def outer(a: Any, b: Any) -> Any:
@@ -383,7 +379,7 @@ def cholesky(array: Any) -> Any:
     """Compute the Cholesky decomposition of a 2x2 positive-definite matrix."""
     values, shape = flat_values(array)
     logger.debug("cholesky requested", ndim=len(shape), shape=shape)
-    if shape != (2, 2):
+    if shape[0] != shape[1]:
         logger.error("cholesky only implemented for 2x2 arrays", shape=shape)
         raise ShapeError("cholesky is only implemented for 2x2 arrays")
 
