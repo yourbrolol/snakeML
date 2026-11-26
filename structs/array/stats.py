@@ -47,7 +47,7 @@ class ArrayStatsOps(ArrayProtocol):
             [4, 6]
         """
         if axis is None:
-            return matlib.sum(list(self.flatten()))
+            return matlib.sum(self)
         return self._wrap_result(matlib.sum_axis(self, axis, keepdims=keepdims))
 
     def mean(self, axis: Optional[int] = None, keepdims: bool = False) -> Any:
@@ -66,7 +66,7 @@ class ArrayStatsOps(ArrayProtocol):
             3.0
         """
         if axis is None:
-            return matlib.mean(list(self.flatten()))
+            return matlib.mean(self)
         return self._wrap_result(matlib.mean_axis(self, axis, keepdims=keepdims))
 
     def var(self, axis: Optional[int] = None, keepdims: bool = False) -> Any:
@@ -99,7 +99,7 @@ class ArrayStatsOps(ArrayProtocol):
             2.6666666666666665
         """
         if axis is None:
-            return matlib.variance(list(self.flatten()))
+            return matlib.variance(self)
         return self._wrap_result(
             matlib.variance_axis(self, axis, keepdims=keepdims)
         )
@@ -122,7 +122,7 @@ class ArrayStatsOps(ArrayProtocol):
             1.632993161855452
         """
         if axis is None:
-            return matlib.std(list(self.flatten()))
+            return matlib.std(self)
         return self._wrap_result(
             matlib.sqrt(
                 matlib.variance_axis(self, axis, keepdims=keepdims),
@@ -144,7 +144,7 @@ class ArrayStatsOps(ArrayProtocol):
             ValueError: If reducing an empty selection.
         """
         if axis is None:
-            return matlib.max(list(self.flatten()))
+            return matlib.max(self)
         return self._wrap_result(matlib.max_axis(self, axis, keepdims=keepdims))
 
     def min(self, axis: Optional[int] = None, keepdims: bool = False) -> Any:
@@ -162,7 +162,7 @@ class ArrayStatsOps(ArrayProtocol):
             ValueError: If reducing an empty selection.
         """
         if axis is None:
-            return matlib.min(list(self.flatten()))
+            return matlib.min(self)
         return self._wrap_result(matlib.min_axis(self, axis, keepdims=keepdims))
 
     def prod(self, axis: Optional[int] = None, keepdims: bool = False) -> Any:
@@ -181,7 +181,7 @@ class ArrayStatsOps(ArrayProtocol):
             [3, 8]
         """
         if axis is None:
-            return matlib.prod(list(self.flatten()))
+            return matlib.prod(self)
         return self._wrap_result(matlib.prod_axis(self, axis, keepdims=keepdims))
 
     def argmax(self, axis: Optional[int] = None, keepdims: bool = False) -> Any:
@@ -204,7 +204,7 @@ class ArrayStatsOps(ArrayProtocol):
             1
         """
         if axis is None:
-            return matlib.argmax(list(self.flatten()))
+            return matlib.argmax(self)
         return self._wrap_result(
             matlib.argmax_axis(self, axis, keepdims=keepdims)
         )
@@ -228,7 +228,7 @@ class ArrayStatsOps(ArrayProtocol):
             1
         """
         if axis is None:
-            return matlib.argmin(list(self.flatten()))
+            return matlib.argmin(self)
         return self._wrap_result(
             matlib.argmin_axis(self, axis, keepdims=keepdims)
         )
@@ -249,7 +249,7 @@ class ArrayStatsOps(ArrayProtocol):
             2
         """
         if axis is None:
-            return matlib.count_nonzero(list(self.flatten()))
+            return matlib.count_nonzero(self)
         return self._wrap_result(
             matlib.count_nonzero_axis(self, axis, keepdims=keepdims)
         )
@@ -270,7 +270,7 @@ class ArrayStatsOps(ArrayProtocol):
             5.0
         """
         if axis is None:
-            return matlib.norm(list(self.flatten()))
+            return matlib.norm(self)
         return self._wrap_result(matlib.norm_axis(self, axis, keepdims=keepdims))
 
 
