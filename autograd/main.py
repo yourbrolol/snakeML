@@ -8,12 +8,13 @@ class Value(ValueMixins):
         self,
         data,
         requires_grad: bool = False,
+        seed: float = 0,
         _children: tuple = (),
         _op: str = "",
         label: str = "",
     ) -> None:
         self.data = data if isinstance(data, Array) else Array(data)
-        self.grad = Array.zeros(self.data.shape)
+        self.grad = Array.full(self.data.shape, seed)
         self._backward = lambda: None
         self.requires_grad = requires_grad
         self._prev = set(_children)
@@ -39,6 +40,9 @@ class Value(ValueMixins):
         for node in reversed(topo):
             if node.requires_grad:
                 node._backward()
+
+    def zero_grad(self, seed: float = 0):
+        self.grad = Array.full(self.data.shape, seed)
 
     @property
     def shape(self):

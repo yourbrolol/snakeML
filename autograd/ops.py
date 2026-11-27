@@ -64,6 +64,8 @@ class ValueMathOps:
     requires_grad: bool
     _backward: Any
 
+    # WARN: _backward might be taking some space in places where you don't need requires_grad. Later to be investigated.
+
     def _coerce(self, other: Any):
         """Wraps an Array into a ValueMathOps / Value."""
         if isinstance(other, ValueMathOps):
