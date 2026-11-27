@@ -18,7 +18,24 @@ from .._common import (
     wrap_result,
 )
 
-__all__ = ["add", "broadcast", "elementwise"]
+__all__ = [
+    "add",
+    "broadcast",
+    "div",
+    "elementwise",
+    "eq",
+    "floordiv",
+    "ge",
+    "gt",
+    "le",
+    "lt",
+    "mod",
+    "mul",
+    "ne",
+    "pow",
+    "sub",
+    "truediv",
+]
 
 
 def _promote(value: Any, shape: Tuple[int, ...]) -> Any:
@@ -106,3 +123,68 @@ def elementwise(a: Any, b: Any, op: Callable[[Any, Any], Any]) -> Any:
 def add(a: Any, b: Any) -> Any:
     """Element-wise addition."""
     return elementwise(a, b, operator.add)
+
+
+def sub(a: Any, b: Any) -> Any:
+    """Element-wise subtraction."""
+    return elementwise(a, b, operator.sub)
+
+
+def mul(a: Any, b: Any) -> Any:
+    """Element-wise multiplication."""
+    return elementwise(a, b, operator.mul)
+
+
+def div(a: Any, b: Any) -> Any:
+    """Element-wise true division."""
+    return elementwise(a, b, operator.truediv)
+
+
+def truediv(a: Any, b: Any) -> Any:
+    """Alias for :func:`div`."""
+    return div(a, b)
+
+
+def floordiv(a: Any, b: Any) -> Any:
+    """Element-wise floor division."""
+    return elementwise(a, b, operator.floordiv)
+
+
+def pow(a: Any, b: Any) -> Any:
+    """Element-wise exponentiation."""
+    return elementwise(a, b, operator.pow)
+
+
+def mod(a: Any, b: Any) -> Any:
+    """Element-wise modulo."""
+    return elementwise(a, b, operator.mod)
+
+
+def eq(a: Any, b: Any) -> Any:
+    """Element-wise equality."""
+    return elementwise(a, b, operator.eq)
+
+
+def ne(a: Any, b: Any) -> Any:
+    """Element-wise inequality."""
+    return elementwise(a, b, operator.ne)
+
+
+def lt(a: Any, b: Any) -> Any:
+    """Element-wise less-than comparison."""
+    return elementwise(a, b, operator.lt)
+
+
+def le(a: Any, b: Any) -> Any:
+    """Element-wise less-than-or-equal comparison."""
+    return elementwise(a, b, operator.le)
+
+
+def gt(a: Any, b: Any) -> Any:
+    """Element-wise greater-than comparison."""
+    return elementwise(a, b, operator.gt)
+
+
+def ge(a: Any, b: Any) -> Any:
+    """Element-wise greater-than-or-equal comparison."""
+    return elementwise(a, b, operator.ge)

@@ -163,6 +163,42 @@ class ArrayKernelTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             broadcasting.elementwise(Array([1, 2]), Array([1, 2, 3]), lambda x, y: x + y)
 
+    def test_simple_binary_kernels(self):
+        left, right = [7, 4], [3, 4]
+        cases = {
+            "sub": [4, 0],
+            "mul": [21, 16],
+            "div": [7 / 3, 1.0],
+            "truediv": [7 / 3, 1.0],
+            "floordiv": [2, 1],
+            "pow": [343, 256],
+            "mod": [1, 0],
+            "eq": [False, True],
+            "ne": [True, False],
+            "lt": [False, False],
+            "le": [False, True],
+            "gt": [True, False],
+            "ge": [True, True],
+        }
+
+        for name, expected in cases.items():
+            with self.subTest(name=name):
+                native = getattr(broadcasting, name)(Array(left), Array(right))
+                public = getattr(matlib, name)(Array(left), Array(right))
+                generic = getattr(broadcasting, name)(
+                    IndexableLike(left), IndexableLike(right)
+                )
+
+                self.assertIsInstance(native, Array)
+                self.assertEqual(native.tolist(), expected)
+                self.assertEqual(public.tolist(), expected)
+                self.assertEqual(Array(generic).tolist(), expected)
+
+        self.assertEqual(
+            matlib.sub(Array([[1, 2], [3, 4]]), 1).tolist(),
+            [[0, 1], [2, 3]],
+        )
+
     def test_linalg_kernels(self):
         a = Array([[1, 2, 3], [4, 5, 6]])
         b = Array([[1, 2], [3, 4], [5, 6]])

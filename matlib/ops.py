@@ -32,11 +32,18 @@ __all__ = [
     "count_nonzero_axis",
     "cross",
     "det",
+    "div",
     "elementwise",
+    "eq",
     "exp",
     "flip",
     "floor",
+    "floordiv",
+    "ge",
+    "gt",
     "inverse",
+    "le",
+    "lt",
     "log",
     "log2",
     "log10",
@@ -48,11 +55,15 @@ __all__ = [
     "mean_axis",
     "min",
     "min_axis",
+    "mod",
+    "mul",
+    "ne",
     "normal",
     "norm",
     "norm_axis",
     "outer",
     "permute",
+    "pow",
     "prod",
     "prod_axis",
     "round",
@@ -65,12 +76,14 @@ __all__ = [
     "square",
     "stack",
     "std",
+    "sub",
     "sum",
     "sum_axis",
     "tan",
     "tanh",
     "tensordot",
     "transpose",
+    "truediv",
     "unbind",
     "variance",
     "variance_axis",
@@ -90,6 +103,71 @@ def acos(a: Any) -> Any:
 @direct_route
 def add(a: Any, b: Any) -> Any:
     """Element-wise addition."""
+
+
+@direct_route
+def sub(a: Any, b: Any) -> Any:
+    """Element-wise subtraction."""
+
+
+@direct_route
+def mul(a: Any, b: Any) -> Any:
+    """Element-wise multiplication."""
+
+
+@direct_route
+def div(a: Any, b: Any) -> Any:
+    """Element-wise true division."""
+
+
+@direct_route
+def truediv(a: Any, b: Any) -> Any:
+    """Alias for :func:`div`."""
+
+
+@direct_route
+def floordiv(a: Any, b: Any) -> Any:
+    """Element-wise floor division."""
+
+
+@direct_route
+def pow(a: Any, b: Any) -> Any:
+    """Element-wise exponentiation."""
+
+
+@direct_route
+def mod(a: Any, b: Any) -> Any:
+    """Element-wise modulo."""
+
+
+@direct_route
+def eq(a: Any, b: Any) -> Any:
+    """Element-wise equality."""
+
+
+@direct_route
+def ne(a: Any, b: Any) -> Any:
+    """Element-wise inequality."""
+
+
+@direct_route
+def lt(a: Any, b: Any) -> Any:
+    """Element-wise less-than comparison."""
+
+
+@direct_route
+def le(a: Any, b: Any) -> Any:
+    """Element-wise less-than-or-equal comparison."""
+
+
+@direct_route
+def gt(a: Any, b: Any) -> Any:
+    """Element-wise greater-than comparison."""
+
+
+@direct_route
+def ge(a: Any, b: Any) -> Any:
+    """Element-wise greater-than-or-equal comparison."""
 
 
 @direct_route
