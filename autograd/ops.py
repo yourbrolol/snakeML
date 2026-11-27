@@ -7,15 +7,25 @@ from structs import Array
 
 
 def _unbroadcast(grad: Any, target: Array) -> Array:
+    target_shape = tuple(target.shape)
     if not isinstance(grad, Array):
-        return Array.full(target.shape, grad)
-    while grad.ndim > target.ndim:
+        return Array.full(target_shape, grad)
+
+    # Array.sum(axis=0) can collapse to a Python scalar, so re-wrap after
+    # each reduction before inspecting ndim again.
+    while grad.ndim > len(target_shape):
         grad = grad.sum(axis=0)
-    while grad.ndim < target.ndim:
+        if not isinstance(grad, Array):
+            grad = Array(grad)
+
+    while grad.ndim < len(target_shape):
         grad = grad.unsqueeze(0)
-    for axis, size in enumerate(target.shape):
+
+    for axis, size in enumerate(target_shape):
         if size == 1 and grad.shape[axis] != 1:
             grad = grad.sum(axis=axis, keepdims=True)
+            if not isinstance(grad, Array):
+                grad = Array(grad)
     return grad
 
 
@@ -64,6 +74,8 @@ class ValueMathOps:
     requires_grad: bool
     _backward: Any
 
+    # WARN: _backward might be taking some space in places where you don't need requires_grad. Later to be investigated.
+
     def _coerce(self, other: Any):
         """Wraps an Array into a ValueMathOps / Value."""
         if isinstance(other, ValueMathOps):
@@ -74,7 +86,40 @@ class ValueMathOps:
     def _make(self, data: Any, children: tuple, op: str):
         """Creates a new class, with proper requires_grad."""
         cls: Any = self.__class__
-        return cls(data, any(child.requires_grad for child in children), children, op)
+        return cls(
+            data,
+            requires_grad=any(child.requires_grad for child in children),
+            _children=children,
+            _op=op,
+        )
+
+    def detach(self):
+        """Return a value sharing ``data`` but detached from the graph."""
+        return self.__class__(self.data, requires_grad=False, _op="detach")
+
+    def _update_in_place(self, other: Any, op: Any):
+        """Mutate ``data`` without recording a graph node.
+
+        Intended for optimizer updates after ``backward()`` has already run.
+        The stored gradient is cleared because it no longer describes the
+        updated data.
+        """
+        other = self._coerce(other)
+        self.data = op(self.data, other.data)
+        self.grad = Array.zeros(self.data.shape)
+        return self
+
+    def __iadd__(self, other):
+        return self._update_in_place(other, lambda a, b: a + b)
+
+    def __isub__(self, other):
+        return self._update_in_place(other, lambda a, b: a - b)
+
+    def __imul__(self, other):
+        return self._update_in_place(other, lambda a, b: a * b)
+
+    def __itruediv__(self, other):
+        return self._update_in_place(other, lambda a, b: a / b)
 
     # ----------------------------------------------------------------- #
     # Arithmetic
@@ -438,6 +483,47 @@ class ValueMathOps:
             else:
                 dropped = axis
             self.grad += out.grad.unsqueeze(dropped)
+
+        out._backward = _backward
+        return out
+
+    @property
+    def T(self):
+        """Transpose the last two axes."""
+        out = self._make(self.data.T, (self,), "T")
+
+        def _backward():
+            self.grad += out.grad.T
+
+        out._backward = _backward
+        return out
+
+    def flatten(self):
+        """Flatten to one dimension, remembering the original shape."""
+        out = self._make(self.data.flatten(), (self,), "flatten")
+
+        def _backward():
+            self.grad += out.grad.reshape(self.data.shape)
+
+        out._backward = _backward
+        return out
+
+    def unsqueeze(self, axis):
+        """Insert a length-one axis."""
+        out = self._make(self.data.unsqueeze(axis), (self,), "unsqueeze")
+
+        def _backward():
+            self.grad += out.grad.squeeze(axis)
+
+        out._backward = _backward
+        return out
+
+    def __getitem__(self, key):
+        """Select elements, scattering gradients back to the selected slots."""
+        out = self._make(self.data[key], (self,), "getitem")
+
+        def _backward():
+            self.grad[key] += out.grad
 
         out._backward = _backward
         return out
