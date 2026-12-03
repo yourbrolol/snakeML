@@ -1,7 +1,8 @@
 """Shared helpers for layer implementations.
 
-Currently hosts :func:`im2col`, the image-to-column patch extractor
-backing :class:`basic.layers.Conv2D`'s im2col-based convolution.
+Hosts :func:`im2col`, the image-to-column patch extractor backing
+:class:`basic.layers.Conv2D`'s im2col-based convolution, and its inverse
+:func:`col2im` used by the convolution backward pass.
 """
 
 from __future__ import annotations
@@ -10,10 +11,11 @@ from typing import Any, List, Sequence, Tuple
 
 from debug import describe, get_logger, operation_context, summarize_diagnostics
 from debug.validator import ensure_type
+from structs import Array
 
 logger = get_logger(__name__)
 
-__all__ = ["im2col"]
+__all__ = ["col2im", "im2col"]
 
 
 def im2col(
@@ -74,3 +76,37 @@ def im2col(
                 patches.append(patch)
         logger.info("extracted %d patches", len(patches))
         return patches
+
+
+def col2im(
+    patches: Any,
+    input_shape: Sequence[int],
+    kernel: Sequence[int],
+    stride: Sequence[int],
+) -> Array:
+    """Scatter-add image patches back into a ``(C, H, W)`` gradient buffer.
+
+    This is the adjoint of :func:`im2col`: every patch is added into the
+    spatial window it was extracted from, so overlapping windows accumulate
+    gradients exactly as the convolution forward pass produced them.
+
+    Args:
+        patches: Patch stack of shape ``(P, C, KH, KW)`` in the same
+            row-major order that :func:`im2col` produced.
+        input_shape: Original ``(C, H, W)`` image shape.
+        kernel: Two-element ``[KH, KW]`` patch size.
+        stride: Two-element ``[SH, SW]`` sampling stride for patch origins.
+
+    Returns:
+        Gradient array of shape ``input_shape``.
+    """
+    C, H, W = input_shape
+    KH, KW = kernel
+    SH, SW = stride
+    result = Array.zeros((C, H, W))
+    p = 0
+    for y in range(0, H - KH + 1, SH):
+        for x in range(0, W - KW + 1, SW):
+            result[:, y : y + KH, x : x + KW] += patches[p]
+            p += 1
+    return result

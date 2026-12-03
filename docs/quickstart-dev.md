@@ -154,12 +154,12 @@ class Optimizer:
     def __init__(self, layers=None, lr=0.01): ...
 ```
 
-Pass `model.layers`. `step()` walks `(dotted_path, params_dict, key, grad)` via `_recursive_items` — so a nested `params["w"]["Q"]` (as used by `Attention`) falls out for free — and mutates each leaf in place. `SGD` is `params -= lr * grad`; `Adam` adds bias-corrected moments. `zero_grad()` sets `layer.grads = {}`.
+Pass `model.layers`. `step()` walks `(dotted_path, params_dict, key, grad)` via `_recursive_items` — so a nested `params["w"]["Q"]` (as used by `Attention`) falls out for free — and mutates each leaf in place. `SGD` is `params -= lr * grad`; `Adam` adds bias-corrected moments. `zero_grad()` zeroes each gradient buffer in place, which keeps the aliases between `layer.grads` and `param.grad` valid.
 
 ### `basic/nn.py`
 
 - `LayerList(list)` registers each layer as `submodules["<index>"]`.
-- `Sequential` chains `forward` left-to-right and `backward` **right-to-left** — that ordering is the whole backprop mechanism; autograd-style magic isn't needed because each layer's `backward` is hand-derived.
+- `Sequential` chains `forward` left-to-right, producing an `autograd.Value` graph; call `loss.backward()` to walk it. The handwritten `Layer.backward` methods remain available for manual compatibility, but `Sequential.backward` itself is disconnected.
 
 ### `basic/initializers.py` & `basic/transformers.py`
 

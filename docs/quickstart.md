@@ -32,24 +32,24 @@ crit = MSE()
 
 for step in range(500):
     opt.zero_grad()
-    y_pred = model.forward(X)
+    y_pred = model.forward(X)          # returns a Value graph
     loss = crit.forward(y_pred, Array(Y))
-    grad = crit.backward(y_pred, Array(Y))
-    model.backward(grad)
+    loss.backward()                    # walk the graph
     opt.step()
 
-print(model.forward([3, 4]))   # ~ [[7]]
+print(model.forward([3, 4]).data)   # ~ [[7]]
 ```
 
 !!! note
     Pass `model.layers` — not `model` — to the optimizer. `Sequential` doesn't
     implement `params`/`grads`; the optimizer reads them off each `Layer`.
 
-## Opt-in `Value` path
+## Graph training
 
-The handwritten loop above remains the default. For the currently supported
-`Linear` + `MSE` slice, pass a `Value` and let the graph call the same
-handwritten gradients in one fused node:
+Forward passes are graph-first: every layer returns an `autograd.Value`, even
+when you pass a plain `Array` or list. Parameters are promoted to
+`Value(requires_grad=True)` on first use, and `layer.grads[key]` aliases
+`param.grad`, so optimizers read one gradient store.
 
 ```python
 from autograd import Value
@@ -72,16 +72,16 @@ for _ in range(10):
     opt.step()
 ```
 
-`model.grads` now aliases the parameters' `.grad` buffers, so `opt.step()`
-works the same way in both modes. Other layers still use the manual path.
+Handwritten `layer.backward(...)` methods remain callable during the
+transition, but they are no longer wired into `Sequential` or the training
+loop. `Sequential.backward(...)` raises; use `loss.backward()`.
 
 ## What just happened
 
-1. `model.forward(X)` walks the layers left-to-right.
-2. `crit.backward` produces the gradient of the loss w.r.t. predictions (e.g. `MSE` → `(y_pred - y_true)`).
-3. `model.backward(grad)` walks the layers right-to-left, filling each layer's `grads` dict.
-4. `opt.step()` updates `params[key] -= lr * grad` (recursively, so nested dicts work too).
-5. `opt.zero_grad()` clears each layer's gradient buffers at the top of every iteration.
+1. `model.forward(X)` walks the layers left-to-right, building a graph.
+2. `loss.backward()` walks that graph backwards and accumulates parameter and input gradients.
+3. `opt.step()` updates `params[key] -= lr * grad` (recursively, so nested dicts work too).
+4. `opt.zero_grad()` clears each layer's gradient buffers in place at the top of every iteration, keeping the graph aliases valid.
 
 ## Using the Array
 

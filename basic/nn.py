@@ -1,8 +1,8 @@
 """Model containers composing layers into pipelines.
 
-:class:`Sequential` chains layers forward in order and gradients
-backward in reverse; :class:`LayerList` is a ``list`` subclass that also
-exposes its members via attribute access and index-path parameter keys.
+:class:`Sequential` chains layers forward in order, building one graph.
+:class:`LayerList` is a ``list`` subclass that also exposes its members via
+attribute access and index-path parameter keys.
 """
 
 from __future__ import annotations
@@ -93,36 +93,15 @@ class Sequential:
             return out
 
     def backward(self, loss_grad: Any) -> Any:
-        """Pass loss gradient backward through all layers in reverse order.
+        """Disconnected manual backward path.
 
-        Args:
-            loss_grad: Gradient at the output of the final layer.
-
-        Returns:
-            Gradient at the original input after the reverse chain.
+        Forward passes now build an autograd graph. Call ``loss.backward()``
+        and let :class:`~autograd.Value` walk the graph; the container no
+        longer chains handwritten layer backwards.
 
         Raises:
-            TypeError: If ``layers`` is ``None`` (not iterable).
-            RuntimeError: If any layer is in graph mode; call
-                ``loss.backward()`` instead.
+            RuntimeError: Always, to point callers at ``loss.backward()``.
         """
-        graph_layer = next(
-            (
-                layer
-                for layer in self.layers
-                if getattr(layer, "_grad_mode", "manual") == "graph"
-            ),
-            None,
+        raise RuntimeError(
+            "Sequential.backward is disconnected; call loss.backward() instead."
         )
-        if graph_layer is not None:
-            raise RuntimeError(
-                "Sequential is in graph mode; call loss.backward() instead of "
-                "model.backward()."
-            )
-
-        with operation_context("model.backward", layer_count=len(self.layers)):
-            grad = loss_grad
-            for layer in reversed(self.layers):
-                grad = layer.backward(grad)
-            logger.debug("sequence backward complete", step=len(self.layers))
-            return grad

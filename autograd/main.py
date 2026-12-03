@@ -105,6 +105,18 @@ class Value(ValueMixins):
     def dtype(self) -> str:
         return self.data.dtype
 
+    def tolist(self):
+        """Return the underlying data as nested Python lists."""
+        return self.data.tolist()
+
+    def item(self, idx=None):
+        """Return a scalar element, mirroring :meth:`Array.item`."""
+        return self.data.item(idx)
+
+    def __len__(self) -> int:
+        """Length of the outermost dimension (``0`` for scalars)."""
+        return len(self.data)
+
     def __repr__(self) -> str:
         return f"Value(data={self.data})"
 
