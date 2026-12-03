@@ -20,6 +20,23 @@ class Value(ValueMixins):
         self._op = _op
         self.label = label
 
+    @classmethod
+    def from_op(cls, data, children, op, backward):
+        """Build a custom graph node whose ``_backward`` is supplied by a caller.
+
+        Used by layers that have a handwritten analytic gradient: they become
+        one fused node instead of several tiny arithmetic nodes.
+        """
+        children = tuple(children)
+        out = cls(
+            data,
+            requires_grad=any(child.requires_grad for child in children),
+            _children=children,
+            _op=op,
+        )
+        out._backward = backward
+        return out
+
     def _topological_nodes(self):
         """Return every node reachable from this one, parents last."""
         # TODO: swap recursion for while loop because stackoverflow exists
@@ -64,9 +81,13 @@ class Value(ValueMixins):
                 node._backward()
 
     def zero_grad(self):
-        """Clear stored gradients on this value and every reachable parent."""
+        """Clear gradients in place on this value and every reachable parent.
+
+        Keeping the same ``Array`` objects alive lets layer gradient entries
+        alias ``param.grad`` without going stale between optimizer steps.
+        """
         for node in self._topological_nodes():
-            node.grad = Array.zeros(node.data.shape)
+            node.grad *= 0
 
     @property
     def shape(self):
