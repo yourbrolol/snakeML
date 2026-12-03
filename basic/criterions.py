@@ -8,6 +8,9 @@ ambient debug context attached.
 
 from __future__ import annotations
 
+from typing import Any
+
+from autograd import Value
 from debug import (
     collect_diagnostics,
     current_context,
@@ -141,19 +144,21 @@ class CrossEntropy(Loss):
         """Cross-entropy criterion (assumes softmax has already been applied)."""
         super().__init__("CrossEntropyLoss")
 
-    def forward(self, y_pred: Array, y_true: Array) -> float:
+    def forward(self, y_pred: Any, y_true: Any) -> Any:
         """Compute mean cross-entropy loss.
 
         Parameters
         ----------
-        y_pred : Array
+        y_pred : Array | Value
             Predicted probabilities (post-softmax), shape (N, C) or (C,).
+            A ``Value`` produces a scalar graph node; an ``Array`` keeps the
+            previous scalar-float behavior.
         y_true : Array
             One-hot ground-truth labels, same shape as y_pred.
 
         Returns
         -------
-        float
+        float | Value
             Scalar mean cross-entropy loss.
 
         Raises:
@@ -164,12 +169,21 @@ class CrossEntropy(Loss):
             logger.debug("enter forward; y_pred=%s", summarize_diagnostics(y_pred))
             logger.debug("enter forward; y_true=%s", summarize_diagnostics(y_true))
 
+            y_pred_is_value = isinstance(y_pred, Value)
             try:
-                if not isinstance(y_pred, Array):
-                    y_pred = Array(y_pred)
+                if y_pred_is_value:
+                    y_pred_data = y_pred.data
+                elif not isinstance(y_pred, Array):
+                    y_pred_data = Array(y_pred)
+                else:
+                    y_pred_data = y_pred
+
+                if isinstance(y_true, Value):
+                    y_true = y_true.data
                 if not isinstance(y_true, Array):
                     y_true = Array(y_true)
-                ensure_type(y_pred, Array, name="y_pred")
+
+                ensure_type(y_pred_data, Array, name="y_pred")
                 ensure_type(y_true, Array, name="y_true")
             except Exception as e:
                 ctx = current_context()
@@ -184,45 +198,61 @@ class CrossEntropy(Loss):
                 # -sum(y_true * log(y_pred)) / N
                 # clip probabilities away from 0 to guard against log(0)
                 eps = 1e-12
-                log_probs = (y_pred + eps).log()
+                n = y_pred_data.size
+                log_probs = (y_pred_data + eps).log()
                 nll = y_true * log_probs  # element-wise
-                loss = -nll.sum() / len(list(y_pred.flatten()))
+                loss = -nll.sum() / n
             except Exception as e:
                 logger.error("forward computation error: %s", e)
                 raise
 
             logger.debug("forward loss: %s", loss)
-            logger.info("forward diagnostics: %s", summarize_diagnostics(y_pred))
-            return loss
+            logger.info("forward diagnostics: %s", summarize_diagnostics(y_pred_data))
 
-    def backward(self, y_pred: Array, y_true: Array) -> Array:
+            if not y_pred_is_value:
+                return loss
+
+            def _backward():
+                y_pred.grad += ((y_pred_data - y_true) / n) * out.grad
+
+            out = Value.from_op(loss, (y_pred,), "CrossEntropy", _backward)
+            return out
+
+    def backward(self, y_pred: Any, y_true: Any) -> Any:
         """Compute the gradient of the fused softmax + cross-entropy loss.
 
         Parameters
         ----------
-        y_pred : Array
+        y_pred : Array | Value
             Predicted probabilities (post-softmax), shape (N, C) or (C,).
         y_true : Array
             One-hot ground-truth labels, same shape as y_pred.
 
         Returns
         -------
-        Array
+        Array | Value
             Gradient w.r.t. the pre-softmax logits: (y_pred - y_true) / N.
         """
         with operation_context("CrossEntropy.backward"):
             logger.debug("enter backward; y_pred=%s", summarize_diagnostics(y_pred))
 
             try:
-                if not isinstance(y_pred, Array):
-                    y_pred = Array(y_pred)
+                if isinstance(y_true, Value):
+                    y_true = y_true.data
                 if not isinstance(y_true, Array):
                     y_true = Array(y_true)
+                if isinstance(y_pred, Value):
+                    n = y_pred.data.size
+                    grad = (y_pred - y_true) / n
+                    logger.debug("backward grad: %s", describe(grad))
+                    return grad
+                if not isinstance(y_pred, Array):
+                    y_pred = Array(y_pred)
             except Exception as e:
                 logger.error("backward input conversion failed: %s", e)
                 raise
 
-            n = len(list(y_pred.flatten()))
+            n = y_pred.size
             grad = (y_pred - y_true) / n
             logger.debug("backward grad: %s", describe(grad))
             return grad

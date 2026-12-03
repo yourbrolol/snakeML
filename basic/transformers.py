@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 from typing import Any, Callable, Dict, Optional, Tuple
 
+from autograd import Value
 from basic.activations import Softmax
 from basic.optimizers import SGD
 from structs import Array
@@ -18,6 +19,22 @@ from structs import Array
 from .layers import Layer
 
 __all__ = ["Attention", "Embedding", "LayerNorm", "PosEmbedding", "Residual"]
+
+
+def _token_list(value: Any):
+    """Normalize integer token inputs into a plain list."""
+    if isinstance(value, Array):
+        return [value.item()] if value.ndim == 0 else value.tolist()
+    if isinstance(value, (list, tuple, range)):
+        return list(value)
+    return [value]
+
+
+def _is_scalar_token(value: Any) -> bool:
+    """Whether token input represents a single lookup rather than a sequence."""
+    return not isinstance(value, (list, tuple, range, Array)) or (
+        isinstance(value, Array) and value.ndim == 0
+    )
 
 
 class Embedding(Layer):
@@ -45,19 +62,36 @@ class Embedding(Layer):
         self.grads["w"] = Array.zeros((vocab_size, d_model))
 
     def forward(self, x: Any) -> Any:
-        """Look up rows of ``w`` for each token in ``x``.
+        """Look up rows of ``w`` for each token in ``x`` as a graph node.
 
         Args:
             x: Integer token indices (scalar or collection).
 
         Returns:
-            The embedding vectors corresponding to ``x``.
+            A ``Value`` holding the embedding vectors corresponding to ``x``.
         """
+        self._promote_params()
         self.input = x
-        return self.params["w"][x]
+        self._grad_mode = "graph"
+
+        weight = self.params["w"]
+        tokens = _token_list(x)
+        scalar = _is_scalar_token(x)
+        out_data = weight.data[tokens[0]] if scalar else weight.data[tokens]
+        self.output = out_data
+
+        def _backward():
+            if scalar:
+                weight.grad[tokens[0]] += out.grad
+            else:
+                for index, token in enumerate(tokens):
+                    weight.grad[token] += out.grad[index]
+
+        out = Value.from_op(out_data, (weight,), "Embedding", _backward)
+        return out
 
     def backward(self, grad: Any) -> None:
-        """Scatter upstream gradients into ``grads["w"]`` at the input tokens.
+        """Scatter manual upstream gradients into ``grads["w"]`` at the tokens.
 
         Args:
             grad: Upstream gradients, one per token in :attr:`input`.
@@ -67,15 +101,24 @@ class Embedding(Layer):
         Returns:
             ``None``; gradients accumulate on the layer.
         """
+        grad = self._data(grad)
+        scalar = False
         if self.input is not None:
-            tokens = list(self.input)
+            tokens = _token_list(self.input)
+            scalar = _is_scalar_token(self.input)
         elif hasattr(self, "_last_token"):
             tokens = [self._last_token] * len(grad)
         else:
             tokens = list(range(len(grad)))
         self._last_token = tokens[-1] if tokens else 0
-        for token, g in zip(tokens, grad):
-            self.grads["w"][token] += (Array(g) if not isinstance(g, Array) else g)
+
+        if scalar:
+            self.grads["w"][tokens[0]] += (
+                grad if isinstance(grad, Array) else Array(grad)
+            )
+        else:
+            for token, g in zip(tokens, grad):
+                self.grads["w"][token] += (g if isinstance(g, Array) else Array(g))
         return None
 
 
@@ -102,20 +145,43 @@ class PosEmbedding(Layer):
         self.grads["w"] = Array.zeros((ctx_len, d_model))
 
     def forward(self, x: Any, pos_x: Any) -> Any:
-        """Add learned positional embeddings to ``x``.
+        """Add learned positional embeddings to ``x`` as a graph node.
 
         Args:
             x: The activations to offset.
             pos_x: Integer position indices selecting table rows.
 
         Returns:
-            ``x + w[pos_x]``; ``pos_x`` is cached for ``backward``.
+            A ``Value`` holding ``x + w[pos_x]``; ``pos_x`` is cached for
+            ``backward``.
         """
+        self._promote_params()
+        value = self._as_value(x)
         self.input = pos_x
-        return x + self.params["w"][pos_x]
+        self._grad_mode = "graph"
+
+        weight = self.params["w"]
+        positions = _token_list(pos_x)
+        scalar = _is_scalar_token(pos_x)
+        rows = weight.data[positions[0]] if scalar else weight.data[positions]
+        out_data = value.data + rows
+        self.output = out_data
+
+        def _backward():
+            if scalar:
+                weight.grad[positions[0]] += out.grad
+            else:
+                for index, pos in enumerate(positions):
+                    weight.grad[pos] += out.grad[index]
+            value.grad += out.grad
+
+        out = Value.from_op(
+            out_data, (weight, value), "PosEmbedding", _backward
+        )
+        return out
 
     def backward(self, grad: Any) -> Any:
-        """Scatter upstream gradients into ``grads["w"]`` at the cached positions.
+        """Scatter manual upstream gradients into ``grads["w"]`` at the positions.
 
         Args:
             grad: Upstream gradient with one entry per cached position.
@@ -123,8 +189,15 @@ class PosEmbedding(Layer):
         Returns:
             ``grad`` unchanged (positions are inputs, not parameters).
         """
-        for pos, g in zip(self.input, grad):
-            self.grads["w"][pos] += (Array(g) if not isinstance(g, Array) else g)
+        grad = self._data(grad)
+        positions = _token_list(self.input)
+        if _is_scalar_token(self.input):
+            self.grads["w"][positions[0]] += (
+                grad if isinstance(grad, Array) else Array(grad)
+            )
+        else:
+            for pos, g in zip(positions, grad):
+                self.grads["w"][pos] += (g if isinstance(g, Array) else Array(g))
         return grad
 
 
@@ -141,45 +214,95 @@ class LayerNorm(Layer):
         self.params["w"] = Array.ones((input_size,))
         self.params["b"] = Array.zeros((input_size,))
 
+    @staticmethod
+    def _analytic_grads(
+        upstream: Any,
+        x_hat: Array,
+        inv_std: Array,
+        weight_data: Array,
+    ) -> Tuple[Dict[str, Array], Array]:
+        """Return LayerNorm parameter gradients and the input gradient."""
+        grad = upstream.data if isinstance(upstream, Value) else upstream
+        if not isinstance(grad, Array):
+            grad = Array(grad)
+
+        if grad.ndim <= 1:
+            d_w = grad * x_hat
+            d_b = grad
+        else:
+            axes = tuple(range(grad.ndim - 1))
+            d_w = (grad * x_hat).sum(axis=axes)
+            d_b = grad.sum(axis=axes)
+
+        dx_hat = grad * weight_data
+        mean1 = dx_hat.mean(axis=-1, keepdims=True)
+        mean2 = (dx_hat * x_hat).mean(axis=-1, keepdims=True)
+        d_x = inv_std * (dx_hat - mean1 - x_hat * mean2)
+        return {"w": d_w, "b": d_b}, d_x
+
     def forward(self, input: Any, eps: float = 1e-5) -> Any:
-        """Normalize the last axis and apply the learned affine transform.
+        """Normalize the last axis and apply the affine transform as a graph node.
 
         Args:
             input: Input whose last axis is normalized.
             eps: Variance stabilizer inside the square root.
 
         Returns:
-            ``w * x_hat + b`` where ``x_hat = (x - mean) / sqrt(var + eps)``.
+            A ``Value`` holding ``w * x_hat + b`` where
+            ``x_hat = (x - mean) / sqrt(var + eps)``.
         """
-        self.input = Array.wraparray(input)
+        self._promote_params()
+        value = self._as_value(input)
+        self.input = value.data
+        self._grad_mode = "graph"
+
         x = self.input
         self.eps = eps
         self.mean = x.mean(axis=-1, keepdims=True)
         self.var = ((x - self.mean) ** 2).mean(axis=-1, keepdims=True)
         self.inv_std = 1 / (self.var + eps).sqrt()
         self.x_hat = (x - self.mean) * self.inv_std
-        return self.params["w"] * self.x_hat + self.params["b"]
+
+        weight = self.params["w"]
+        bias = self.params["b"]
+        x_hat, inv_std = self.x_hat, self.inv_std
+        out_data = weight.data * x_hat + bias.data
+        self.output = out_data
+
+        def _backward():
+            param_grads, input_grad = self._analytic_grads(
+                out.grad, x_hat, inv_std, weight.data
+            )
+            weight.grad += param_grads["w"]
+            bias.grad += param_grads["b"]
+            value.grad += input_grad
+
+        out = Value.from_op(
+            out_data, (weight, bias, value), "LayerNorm", _backward
+        )
+        return out
 
     def backward(self, grad: Any) -> Any:
-        """Compute parameter and input gradients for layer normalization.
+        """Compute manual parameter and input gradients for layer normalization.
+
+        Graph training should use ``loss.backward()``; this method remains
+        callable for the temporary manual compatibility path.
 
         Args:
             grad: Upstream gradient, same shape as the forward output.
 
         Returns:
-            Gradient w.r.t. the (pre-normalization) input, following the
-            standard LN backward: ``inv_std * (dx_hat - mean(dx_hat)
-            - x_hat * mean(dx_hat * x_hat))``.
+            Gradient w.r.t. the (pre-normalization) input.
         """
-        # parameter gradients
-        self.grads["w"] = (grad * self.x_hat).sum(axis=tuple(range(grad.ndim - 1)))
-        self.grads["b"] = grad.sum(axis=tuple(range(grad.ndim - 1)))
-        # input gradient
-        dx_hat = grad * self.params["w"]
-        mean1 = dx_hat.mean(axis=-1, keepdims=True)
-        mean2 = (dx_hat * self.x_hat).mean(axis=-1, keepdims=True)
-        dX = self.inv_std * (dx_hat - mean1 - self.x_hat * mean2)
-        return dX
+        param_grads, input_grad = self._analytic_grads(
+            grad,
+            self.x_hat,
+            self.inv_std,
+            self._data(self.params["w"]),
+        )
+        for key, value in param_grads.items():
+            self._set_grad(key, value)
+        return input_grad
 
 
 class Residual(Layer):
@@ -194,7 +317,7 @@ class Residual(Layer):
         self.fn = fn
 
     def forward(self, x: Any, fx: Optional[Any] = None) -> Any:
-        """Apply ``fn`` to ``x`` and return ``x + fx``.
+        """Apply ``fn`` to ``x`` and return ``x + fx`` through the graph.
 
         Args:
             x: The residual stream.
@@ -202,15 +325,19 @@ class Residual(Layer):
                 when omitted.
 
         Returns:
-            ``x + fx``, the summed stream.
+            A ``Value`` holding ``x + fx``, the summed stream.
         """
-        self.input = x
+        value = self._as_value(x)
+        self.input = value.data
+        self._grad_mode = "graph"
         if fx is None:
-            fx = self.fn.forward(x)
-        return x + fx
+            fx = self.fn.forward(value)
+        else:
+            fx = self._as_value(fx)
+        return value + fx
 
     def backward(self, grad: Any) -> Any:
-        """Backprop through both residual branches.
+        """Backprop through both residual branches for the manual path.
 
         Args:
             grad: Upstream gradient.
@@ -219,6 +346,7 @@ class Residual(Layer):
             ``grad + fn.backward(grad)`` — the identity branch plus the
             branch gradient.
         """
+        grad = self._data(grad)
         return grad + self.fn.backward(grad)
 
 
@@ -241,12 +369,47 @@ class Attention(Layer):
             "V": Array.randn((d_model, d_model)),
         }
         self.grads["w"] = {
-            "Q": Array.randn((d_model, d_model)),
-            "K": Array.randn((d_model, d_model)),
-            "V": Array.randn((d_model, d_model)),
+            "Q": Array.zeros((d_model, d_model)),
+            "K": Array.zeros((d_model, d_model)),
+            "V": Array.zeros((d_model, d_model)),
         }
         self.d_model = d_model
         self.softmax = Softmax()
+
+    @staticmethod
+    def _analytic_grads(
+        upstream: Any,
+        X: Array,
+        Q: Array,
+        K: Array,
+        V: Array,
+        attention: Array,
+        Wq: Array,
+        Wk: Array,
+        Wv: Array,
+        scale: float,
+    ) -> Tuple[Dict[str, Array], Array]:
+        """Return attention projection gradients and the input gradient."""
+        grad = upstream.data if isinstance(upstream, Value) else upstream
+        if not isinstance(grad, Array):
+            grad = Array(grad)
+
+        dA = grad.matmul(V.T)
+        dV = attention.T.matmul(grad)
+        dS = Softmax._grad_data(attention, dA)
+        dScores = dS / scale
+        dQ = dScores.matmul(K)
+        dK = dScores.T.matmul(Q)
+        dX = (
+            dQ.matmul(Wq.T)
+            + dK.matmul(Wk.T)
+            + dV.matmul(Wv.T)
+        )
+        return {
+            "Q": X.T.matmul(dQ),
+            "K": X.T.matmul(dK),
+            "V": X.T.matmul(dV),
+        }, dX
 
     def forward(self, X: Any) -> Any:
         """Compute the attention output ``softmax(QK^T / sqrt(d)) @ V``.
@@ -255,25 +418,59 @@ class Attention(Layer):
             X: Input activations of shape ``(N, d_model)``.
 
         Returns:
-            Attended values of shape ``(N, d_model)``; intermediate
-            ``Q, K, V, scores, attention`` are cached for ``backward``.
+            A ``Value`` holding the attended values of shape ``(N, d_model)``;
+            intermediate ``Q, K, V, scores, attention`` are cached for the
+            manual ``backward`` path.
         """
-        Wq, Wk, Wv = self.params["w"]["Q"], self.params["w"]["K"], self.params["w"]["V"]
-        Q, K, V = X @ Wq, X @ Wk, X @ Wv
-        scores = (Q @ K.T) / math.sqrt(self.d_model)
-        attention = self.softmax.forward(scores)
-        self.input, self.Q, self.K, self.V, self.scores, self.attention = (
-            X,
+        self._promote_params()
+        value = self._as_value(X)
+        self.input = value.data
+        self._grad_mode = "graph"
+
+        W = self.params["w"]
+        Wq, Wk, Wv = W["Q"], W["K"], W["V"]
+        Q = value.data.matmul(Wq.data)
+        K = value.data.matmul(Wk.data)
+        V = value.data.matmul(Wv.data)
+        scores = Q.matmul(K.T) / math.sqrt(self.d_model)
+        attention = self.softmax._softmax_data(scores)
+        out_data = attention.matmul(V)
+
+        self.Q, self.K, self.V, self.scores, self.attention = (
             Q,
             K,
             V,
             scores,
             attention,
         )
-        return attention @ V
+        self.softmax.input = scores
+        self.softmax.output = attention
+
+        def _backward():
+            param_grads, input_grad = self._analytic_grads(
+                out.grad,
+                value.data,
+                Q,
+                K,
+                V,
+                attention,
+                Wq.data,
+                Wk.data,
+                Wv.data,
+                math.sqrt(self.d_model),
+            )
+            Wq.grad += param_grads["Q"]
+            Wk.grad += param_grads["K"]
+            Wv.grad += param_grads["V"]
+            value.grad += input_grad
+
+        out = Value.from_op(
+            out_data, (Wq, Wk, Wv, value), "Attention", _backward
+        )
+        return out
 
     def backward(self, grad: Any) -> Any:
-        """Backpropagate through the attention computation.
+        """Compute manual attention gradients for the temporary manual path.
 
         Populates ``grads["w"]`` for the ``Q``/``K``/``V`` projections and
         returns the gradient w.r.t. the input ``X``.
@@ -284,21 +481,22 @@ class Attention(Layer):
         Returns:
             Gradient w.r.t. ``X``: the sum of the Q/K/V branch gradients.
         """
-        dA = grad @ self.V.T
-        dV = self.attention.T @ grad
-        dS = self.softmax.backward(dA)
-        dScores = dS / math.sqrt(self.d_model)
-        dQ = dScores @ self.K
-        dK = dScores.T @ self.Q
-        dXq = dQ @ self.params["w"]["Q"].T
-        dWq = self.input.T @ dQ
-        dXk = dK @ self.params["w"]["K"].T
-        dWk = self.input.T @ dK
-        dXv = dV @ self.params["w"]["V"].T
-        dWv = self.input.T @ dV
-        dX = dXq + dXk + dXv
-        self.grads["w"]["Q"], self.grads["w"]["K"], self.grads["w"]["V"] = dWq, dWk, dWv
-        return dX
+        W = self.params["w"]
+        param_grads, input_grad = self._analytic_grads(
+            grad,
+            self.input,
+            self.Q,
+            self.K,
+            self.V,
+            self.attention,
+            self._data(W["Q"]),
+            self._data(W["K"]),
+            self._data(W["V"]),
+            math.sqrt(self.d_model),
+        )
+        for key, value in param_grads.items():
+            self._set_grad(f"w.{key}", value)
+        return input_grad
 
 
 if __name__ == "__main__":
