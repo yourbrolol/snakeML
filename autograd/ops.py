@@ -106,7 +106,8 @@ class ValueMathOps:
         """
         other = self._coerce(other)
         self.data = op(self.data, other.data)
-        self.grad = Array.zeros(self.data.shape)
+        # Zero in place so any layer.grads alias to this buffer stays live.
+        self.grad *= 0
         return self
 
     def __iadd__(self, other):

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
+from autograd import Value
 from basic.initializers import Constant
 from basic.utils import im2col
 from debug import get_logger, operation_context
@@ -29,6 +30,8 @@ class Layer:
         submodules: Child layers whose ``parameters()`` are collected per
             key path (``"name.param"``).
         input: Cached forward-pass input used by ``backward``.
+        _grad_mode: ``"manual"`` for handwritten ``backward`` calls or
+            ``"graph"`` when parameters are backed by :class:`autograd.Value`.
     """
 
     def __init__(self) -> None:
@@ -36,6 +39,7 @@ class Layer:
         self.grads: Dict[str, Any] = {}
         self.submodules: Dict[str, "Layer"] = {}
         self.input: Optional[Any] = None
+        self._grad_mode = "manual"
 
     def forward(self, input_data: Any) -> Any:
         raise NotImplementedError
@@ -53,6 +57,34 @@ class Layer:
         for name, module in self.submodules.items():
             params.update({f"{name}.{k}": v for k, v in module.parameters().items()})
         return params
+
+    def _promote_params(self) -> None:
+        """Back trainable parameters with ``Value`` and bind gradient aliases.
+
+        ``grads[key]`` points at ``param.grad`` so optimizers keep reading one
+        gradient store while the graph path accumulates gradients directly.
+        Non-array metadata such as Conv2D's ``strd``/``krnl`` is ignored.
+        """
+        for key, param in self.params.items():
+            if isinstance(param, dict) or not hasattr(param, "shape"):
+                continue
+            if not isinstance(param, Value):
+                param = Value(param, requires_grad=True)
+                self.params[key] = param
+            self.grads[key] = param.grad
+        self._grad_mode = "graph"
+
+    def _set_grad(self, key: str, grad: Any) -> None:
+        """Store a manual gradient without replacing a live graph alias."""
+        if isinstance(grad, Value):
+            grad = grad.data
+        current = self.grads.get(key)
+        if current is None or current.shape != grad.shape:
+            current = Array.zeros(grad.shape)
+            self.grads[key] = current
+        else:
+            current *= 0
+        current += grad
 
 
 class Linear(Layer):
@@ -78,20 +110,52 @@ class Linear(Layer):
         self.params["w"] = initializer([output_dim, input_dim], input_dim, output_dim)
         self.params["b"] = Constant()(0, [output_dim])
 
+    def _analytic_grads(
+        self, upstream: Any, input_data: Any
+    ) -> Tuple[Dict[str, Any], Any]:
+        """Return parameter gradients and the input gradient for one Linear output."""
+        grad = upstream.data if isinstance(upstream, Value) else upstream
+        if not isinstance(grad, ArrayLike):
+            grad = Array(grad)
+
+        x = input_data.data if isinstance(input_data, Value) else input_data
+        if not isinstance(x, ArrayLike):
+            x = Array(x)
+
+        weight = self.params["w"]
+        weight_data = weight.data if isinstance(weight, Value) else weight
+
+        if grad.ndim == 1:
+            d_w = grad.outer(x)
+            d_b = grad
+            d_x = weight_data.T.matmul(grad)
+        else:
+            d_w = grad.T.matmul(x)
+            d_b = grad.sum(axis=0)
+            d_x = grad.matmul(weight_data)
+        return {"w": d_w, "b": d_b}, d_x
+
     def forward(self, input_data: Any) -> ArrayLike:
         """Compute the forward pass for the linear transformation.
 
         Args:
             input_data: Input vector/matrix; lists are coerced to ``Array``.
+                Passing a ``Value`` builds one fused graph node for the layer.
 
         Returns:
             ``w.matmul(input) + b`` with shapes broadcast per ``b``.
         """
-        self.input = (
-            Array(input_data)
-            if not isinstance(input_data, ArrayLike)
-            else input_data
+        x = input_data if isinstance(input_data, ArrayLike) else Array(input_data)
+        self.input = x.data if isinstance(x, Value) else x
+
+        graph_mode = isinstance(x, Value) or any(
+            isinstance(param, Value) for param in self.params.values()
         )
+        if graph_mode:
+            self._promote_params()
+        else:
+            self._grad_mode = "manual"
+
         with operation_context(
             "linear.forward",
             input_shape=self.input.shape,
@@ -100,14 +164,35 @@ class Linear(Layer):
             logger.debug(
                 "linear forward %s -> %s", self.params["w"].shape, self.input.shape
             )
-            out = (self.params["w"].matmul(self.input)) + self.params["b"]
+            weight = self.params["w"]
+            bias = self.params["b"]
+            weight_data = weight.data if isinstance(weight, Value) else weight
+            bias_data = bias.data if isinstance(bias, Value) else bias
+            out_data = weight_data.matmul(self.input) + bias_data
+
+            if not graph_mode:
+                return out_data
+
+            children = tuple(
+                child for child in (weight, x, bias) if isinstance(child, Value)
+            )
+
+            def _backward():
+                param_grads, input_grad = self._analytic_grads(out.grad, x)
+                weight.grad += param_grads["w"]
+                bias.grad += param_grads["b"]
+                if isinstance(x, Value):
+                    x.grad += input_grad
+
+            out = Value.from_op(out_data, children, "Linear", _backward)
             return out
 
     def backward(self, loss_grad: Any) -> ArrayLike:
         """Compute gradients with respect to weights, bias, and input.
 
         Populates ``grads["w"]`` (outer product with the cached input) and
-        ``grads["b"]`` (the raw loss gradient).
+        ``grads["b"]`` (the raw loss gradient). In graph mode, use
+        ``loss.backward()`` instead of calling this method.
 
         Args:
             loss_grad: Upstream gradient of this layer's output.
@@ -115,15 +200,19 @@ class Linear(Layer):
         Returns:
             Gradient w.r.t. the layer input, ``w.T.matmul(grad)``.
         """
-        grad = (
-            Array(loss_grad)
-            if not isinstance(loss_grad, ArrayLike)
-            else loss_grad
+        if self._grad_mode == "graph":
+            raise RuntimeError(
+                "Linear is in graph mode; call loss.backward() instead of "
+                "model.backward()."
+            )
+
+        param_grads, input_grad = self._analytic_grads(loss_grad, self.input)
+        for key, grad in param_grads.items():
+            self._set_grad(key, grad)
+        logger.debug(
+            "linear backward grad=%s", input_grad.shape, operation="linear.backward"
         )
-        self.grads["w"] = grad.outer(self.input)
-        self.grads["b"] = grad
-        logger.debug("linear backward grad=%s", grad.shape, operation="linear.backward")
-        return self.params["w"].T.matmul(grad)
+        return input_grad
 
 
 class Conv2D(Layer):

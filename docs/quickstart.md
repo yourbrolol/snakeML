@@ -45,13 +45,43 @@ print(model.forward([3, 4]))   # ~ [[7]]
     Pass `model.layers` — not `model` — to the optimizer. `Sequential` doesn't
     implement `params`/`grads`; the optimizer reads them off each `Layer`.
 
+## Opt-in `Value` path
+
+The handwritten loop above remains the default. For the currently supported
+`Linear` + `MSE` slice, pass a `Value` and let the graph call the same
+handwritten gradients in one fused node:
+
+```python
+from autograd import Value
+from basic import Linear
+from basic.criterions import MSE
+from basic.optimizers import SGD
+
+model = Linear(2, 1)
+opt = SGD([model], lr=0.01)
+crit = MSE()
+
+x = Value([1.0, 2.0])
+y = Array([3.0])
+
+for _ in range(10):
+    opt.zero_grad()
+    pred = model.forward(x)
+    loss = crit.forward(pred, y)
+    loss.backward()
+    opt.step()
+```
+
+`model.grads` now aliases the parameters' `.grad` buffers, so `opt.step()`
+works the same way in both modes. Other layers still use the manual path.
+
 ## What just happened
 
 1. `model.forward(X)` walks the layers left-to-right.
 2. `crit.backward` produces the gradient of the loss w.r.t. predictions (e.g. `MSE` → `(y_pred - y_true)`).
 3. `model.backward(grad)` walks the layers right-to-left, filling each layer's `grads` dict.
 4. `opt.step()` updates `params[key] -= lr * grad` (recursively, so nested dicts work too).
-5. `opt.zero_grad()` clears `layer.grads = {}` at the top of each iteration.
+5. `opt.zero_grad()` clears each layer's gradient buffers at the top of every iteration.
 
 ## Using the Array
 

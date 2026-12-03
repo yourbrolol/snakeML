@@ -103,7 +103,23 @@ class Sequential:
 
         Raises:
             TypeError: If ``layers`` is ``None`` (not iterable).
+            RuntimeError: If any layer is in graph mode; call
+                ``loss.backward()`` instead.
         """
+        graph_layer = next(
+            (
+                layer
+                for layer in self.layers
+                if getattr(layer, "_grad_mode", "manual") == "graph"
+            ),
+            None,
+        )
+        if graph_layer is not None:
+            raise RuntimeError(
+                "Sequential is in graph mode; call loss.backward() instead of "
+                "model.backward()."
+            )
+
         with operation_context("model.backward", layer_count=len(self.layers)):
             grad = loss_grad
             for layer in reversed(self.layers):
