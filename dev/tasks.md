@@ -11,9 +11,9 @@
 
 ## Other
 ### In progress (name -> branch name)
-- Implement an autograd -> feat/autograd.
 
 ### Investigating (name -> user : Optional)
 
 ### Done
 - Make Array use buffer type data -> refactor/bufferize.
+- Implement an autograd -> feat/autograd.

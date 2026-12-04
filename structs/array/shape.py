@@ -6,7 +6,7 @@ from typing import Any, Optional, Sequence, Union
 
 from debug import get_logger
 from debug.errors import ShapeError
-from matlib._array import linalg, manipulation
+from matlib import protocol as matlib
 from structs.dtypes import AxisArg, Self, ShapeArg
 
 from .buffer import Buffer
@@ -174,7 +174,7 @@ class ArrayShapeOps(ArrayProtocol):
             raise ShapeError(
                 f"Axis {axis} is out of bounds for array of dimension {self.ndim}."
             )
-        return self._wrap_result(manipulation.flip(self, axis))
+        return self._wrap_result(matlib.flip(self, axis))
 
     def squeeze(self, axis: Optional[AxisArg] = None) -> Self:
         """Remove axes of length one.
@@ -201,9 +201,7 @@ class ArrayShapeOps(ArrayProtocol):
             for ax in axis:
                 resolved = ax + self.ndim if ax < 0 else ax
                 if resolved < 0 or resolved >= self.ndim:
-                    logger.error(
-                        "invalid axis for squeeze", axis=ax, ndim=self.ndim
-                    )
+                    logger.error("invalid axis for squeeze", axis=ax, ndim=self.ndim)
                     raise ShapeError(
                         f"Axis {ax} is out of bounds for array of dimension {self.ndim}."
                     )
@@ -324,11 +322,11 @@ class ArrayShapeOps(ArrayProtocol):
             full axis reversal. Arrays with ``ndim < 2`` are returned unchanged.
         """
         if self.ndim == 2:
-            return self._wrap_result(linalg.transpose(self))
+            return self._wrap_result(matlib.transpose(self))
         if self.ndim < 2:
             return self
         axes = list(range(self.ndim - 1, -1, -1))
-        return self._wrap_result(linalg.permute(self, axes))
+        return self._wrap_result(matlib.permute(self, axes))
 
     def permute(self, *axes: ShapeArg) -> Self:
         """Reorder the axes of the array.
@@ -345,7 +343,7 @@ class ArrayShapeOps(ArrayProtocol):
         Raises:
             ShapeError: If the permutation is invalid or not a permutation.
         """
-        return self._wrap_result(linalg.permute(self, _as_dims(axes)))
+        return self._wrap_result(matlib.permute(self, _as_dims(axes)))
 
     def transpose(self, *axes: ShapeArg) -> Self:
         """Transpose the array.
@@ -361,6 +359,7 @@ class ArrayShapeOps(ArrayProtocol):
         Raises:
             ShapeError: If an explicit axis order is invalid.
         """
+        # NOTE: for some damn reason it also does permute's job. Rather a frontend bug, but okay.
         dims = _as_dims(axes)
         if not dims:
             dims = tuple(range(self.ndim - 1, -1, -1))
@@ -436,7 +435,9 @@ class ArrayShapeOps(ArrayProtocol):
                 strides[i] = 0
         return self._array_view(target_shape, strides)
 
-    def repeat(self, repeats: Union[int, Sequence[int]], axis: Optional[int] = None) -> Self:
+    def repeat(
+        self, repeats: Union[int, Sequence[int]], axis: Optional[int] = None
+    ) -> Self:
         """Repeat elements along an axis.
 
         Args:
@@ -510,9 +511,7 @@ class ArrayShapeOps(ArrayProtocol):
                 for coord, src_dim in zip(out_coords, src_shape)
             ]
             values.append(
-                source_values[
-                    _flat_from_coords(src_coords[-self.ndim :], self.shape)
-                ]
+                source_values[_flat_from_coords(src_coords[-self.ndim :], self.shape)]
                 if self.ndim
                 else source_values[0]
             )

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, List, Sequence, Union
 
 from debug.errors import ShapeError
-from matlib._array import manipulation
+from matlib import protocol as matlib
 from structs.dtypes import Self
 
 from ..buffer import Buffer
@@ -35,7 +35,7 @@ class ArrayCombineOps(ArrayProtocol):
         """
         from ..array import Array
 
-        return Array(manipulation.concatenate(arrays, axis=axis))
+        return Array(matlib.concatenate(arrays, axis=axis))
 
     @staticmethod
     def stack(arrays: Sequence[Any], axis: int = 0) -> Any:
@@ -54,7 +54,7 @@ class ArrayCombineOps(ArrayProtocol):
         """
         from ..array import Array
 
-        return Array(manipulation.stack(arrays, axis=axis))
+        return Array(matlib.stack(arrays, axis=axis))
 
     def vstack(self, other: Any) -> Self:
         """Stack arrays vertically (concatenate along axis 0).
@@ -68,7 +68,7 @@ class ArrayCombineOps(ArrayProtocol):
         Raises:
             ShapeError: If the column counts differ.
         """
-        return self.__class__(manipulation.concatenate([self, other], axis=0))
+        return self.__class__(matlib.concatenate([self, other], axis=0))
 
     def hstack(self, other: Any) -> Self:
         """Stack arrays horizontally (concatenate along axis 1).
@@ -134,7 +134,7 @@ class ArrayCombineOps(ArrayProtocol):
             ShapeError: If the resulting parts would not all be equal-sized.
         """
         from ..array import Array
-        parts = manipulation.split(self, indices_or_sections, axis=axis)
+        parts = matlib.split(self, indices_or_sections, axis=axis)
         return [p if isinstance(p, Array) else self.__class__(p) for p in parts]
 
     def unbind(self, axis: int = 0) -> List[Any]:
@@ -147,7 +147,7 @@ class ArrayCombineOps(ArrayProtocol):
             list[Any]: One array per index along ``axis``, each with that
             dimension dropped.
         """
-        parts = manipulation.unbind(self, axis=axis)
+        parts = matlib.unbind(self, axis=axis)
         return [self.__class__(p) if isinstance(p, list) else p for p in parts]
 
     def array_split(

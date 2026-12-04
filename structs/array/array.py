@@ -226,6 +226,7 @@ class Array(ArrayMixins):
         Returns:
             str: Nested bracket form of ``data``, e.g. ``"[[1, 2], [3, 4]]"``.
         """
+        # TODO: Implement a proper frontend, visualizing Array.randn is torture to see
         return self._repr(self.tolist())
 
 

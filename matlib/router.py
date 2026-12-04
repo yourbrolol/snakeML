@@ -1,120 +1,44 @@
-"""Dispatch public math calls to the implementation for their operand type."""
+"""Device-only dispatch for matlib's flat public functions."""
 
 from __future__ import annotations
 
-import importlib
-import pkgutil
-from functools import wraps
+from functools import lru_cache, wraps
+from importlib import import_module
 from types import ModuleType
-from typing import Any, Callable, Optional, Tuple
+from typing import Any, Callable, TypeVar
 
-_BASE_MODULES = ("_gen", "_list", "_array")
-_GENERAL_MODULE = "_gen"
-_DEFAULT_MODULE = "_list"
-
-_modules: dict[str, ModuleType] = {}
-_extra_modules_loaded = False
+DEFAULT_KERNEL = "cpu"
+_KERNELS = {"cpu"}
 
 
-def _load_module(name: str) -> ModuleType:
-    """Import and cache one matlib implementation package."""
-    module = importlib.import_module(f".{name}", __package__)
-    _modules[name] = module
-    return module
+@lru_cache(maxsize=None)
+def load_kernel(name: str) -> ModuleType:
+    """Import and cache one device kernel module."""
+    if name not in _KERNELS:
+        raise ValueError(f"unknown kernel {name!r}; available: {sorted(_KERNELS)}")
+    return import_module(f"._kernels.{name}", __package__)
 
 
-for _base_name in _BASE_MODULES:
-    _load_module(_base_name)
+# Kept as an alias for the prototype spelling used in local development.
+load_krnl = load_kernel
 
 
-def _load_extra_modules() -> None:
-    """Import additional implementation packages once they are needed."""
-    global _extra_modules_loaded
-    if _extra_modules_loaded:
-        return
-
-    _extra_modules_loaded = True
-    package = importlib.import_module(__package__)
-    for info in pkgutil.iter_modules(package.__path__):
-        if not info.ispkg or info.name in _modules:
-            continue
-        module = importlib.import_module(f".{info.name}", __package__)
-        if getattr(module, "supported", None):
-            _modules[info.name] = module
+_F = TypeVar("_F", bound=Callable[..., Any])
 
 
-def _matches(value: Any, supported: Tuple[str, ...]) -> bool:
-    """Return whether a value's type or one of its bases is supported."""
-    return any(base.__name__ in supported for base in type(value).__mro__)
+def direct_route(func: _F) -> _F:
+    """Route a public function to the kernel named by its ``kernel`` keyword.
+
+    The device is read on every call, so changing the default or passing a
+    different ``kernel`` never rebinds an already-imported public function.
+    """
+
+    @wraps(func)
+    def wrapper(*args: Any, kernel: str = DEFAULT_KERNEL, **kwargs: Any) -> Any:
+        module = load_kernel(kernel)
+        return getattr(module, func.__name__)(*args, **kwargs)
+
+    return wrapper  # type: ignore[return-value]
 
 
-def _known_match(value: Any) -> bool:
-    """Return whether any loaded non-general module supports a value."""
-    for name, module in _modules.items():
-        if name == _GENERAL_MODULE:
-            continue
-        supported = tuple(getattr(module, "supported", ()))
-        if supported and _matches(value, supported):
-            return True
-    return False
-
-
-def _matching_modules(values: Tuple[Any, ...]) -> list[ModuleType]:
-    """Return implementation modules matching any of the given values."""
-    matched: list[ModuleType] = []
-    for name, module in _modules.items():
-        if name == _GENERAL_MODULE:
-            continue
-        supported = tuple(getattr(module, "supported", ()))
-        if supported and any(_matches(value, supported) for value in values):
-            matched.append(module)
-    return matched
-
-
-def _select_module(values: Tuple[Any, ...], default: str) -> ModuleType:
-    """Select one implementation module for the supplied arguments."""
-    if not _extra_modules_loaded and any(
-        not _known_match(value) for value in values
-    ):
-        _load_extra_modules()
-
-    matched = _matching_modules(values)
-    nested_values = tuple(
-        item
-        for value in values
-        if isinstance(value, (list, tuple))
-        for item in value
-    )
-    nested_matched = _matching_modules(nested_values) if nested_values else []
-    if len(nested_matched) == 1 and nested_matched != matched:
-        return nested_matched[0]
-    if len(matched) > 1:
-        names = ", ".join(module.__name__ for module in matched)
-        raise TypeError(f"operands must share one implementation, got {names}")
-    if matched:
-        return matched[0]
-    return _modules.get(default, _modules[_GENERAL_MODULE])
-
-
-def route(
-    func: Optional[Callable[..., Any]] = None,
-    *,
-    default: str = _DEFAULT_MODULE,
-) -> Callable[..., Any]:
-    """Wrap a protocol function so it receives the selected module first."""
-
-    def decorator(function: Callable[..., Any]) -> Callable[..., Any]:
-        @wraps(function)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            values = tuple(args) + tuple(kwargs.values())
-            module = _select_module(values, default)
-            return function(module, *args, **kwargs)
-
-        return wrapper
-
-    if func is None:
-        return decorator
-    return decorator(func)
-
-
-__all__ = ["route"]
+__all__ = ["DEFAULT_KERNEL", "direct_route", "load_kernel", "load_krnl"]

@@ -43,7 +43,7 @@ import basic
 - **Activations**: `LinearActivation ReLU GELU Sigmoid Tanh Softmax`
 - **Losses**: `MSE()` · `CrossEntropy()` (expects softmax probs + one-hot)
 - **Optimizers**: `SGD(layers, lr=0.01)` · `Adam(layers, lr=0.001, beta1, beta2, epsilon)` — pass `model.layers`
-- **Networks**: `Sequential(layers)` — `forward`/`backward` only; optimization lives in the optimizer
+- **Networks**: `Sequential(layers)` — graph-building `forward`; call `loss.backward()` for gradients, then the optimizer's `step`
 - **Initializers** (functors): `Zeros Ones Normal Uniform Constant XavierNormal XavierUniform KaimingNormal KaimingUniform`
 - **Transformers** (experimental): `Embedding` `PosEmbedding` `LayerNorm` `Residual` `Attention`
 - `from basic.utils import im2col`

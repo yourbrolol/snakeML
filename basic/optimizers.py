@@ -61,6 +61,21 @@ class Optimizer:
     def zero_grad(self) -> None:
         raise NotImplementedError
 
+    def _zero_nested_grads(self, grads: Dict[str, Any]) -> None:
+        """Zero gradient buffers in place so graph aliases stay valid."""
+        for grad in grads.values():
+            if isinstance(grad, dict):
+                self._zero_nested_grads(grad)
+            elif hasattr(grad, "shape"):
+                grad *= 0
+
+    def _zero_layer_grads(self, layer: Any) -> None:
+        """Clear a layer's gradients while preserving graph-mode aliases."""
+        if getattr(layer, "_grad_mode", "manual") == "graph":
+            self._zero_nested_grads(layer.grads)
+        else:
+            layer.grads = {}
+
 
 class SGD(Optimizer):
     """Stochastic Gradient Descent optimizer."""
@@ -91,7 +106,7 @@ class SGD(Optimizer):
         logger.debug("optimizer zero_grad", layer_count=len(self.layers))
 
         for layer in self.layers:
-            layer.grads = {}
+            self._zero_layer_grads(layer)
 
 
 class Adam(Optimizer):
@@ -160,4 +175,4 @@ class Adam(Optimizer):
         logger.debug("optimizer zero_grad", layer_count=len(self.layers))
 
         for layer in self.layers:
-            layer.grads = {}
+            self._zero_layer_grads(layer)

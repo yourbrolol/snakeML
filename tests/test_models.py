@@ -263,15 +263,24 @@ class SequentialTests(unittest.TestCase):
         out = model.forward(Array([1.0, 2.0, 3.0]))
         self.assertEqual(out.shape, (2,))
 
-    def test_backward_applies_layers_in_reverse_and_populates_grads(self):
+    def test_graph_backward_populates_each_layer_gradients(self):
         model, first, second = self._model()
-        model.forward(Array([1.0, 2.0, 3.0]))
+        out = model.forward(Array([1.0, 2.0, 3.0]))
+        loss = MSE().forward(out, Array([0.0, 0.0]))
 
-        dx = model.backward(Array([1.0, 1.0]))
+        loss.backward()
 
-        self.assertEqual(dx.shape, (3,))
         self.assertEqual(second.grads["w"].shape, (2, 4))
         self.assertEqual(first.grads["w"].shape, (4, 3))
+        self.assertIs(second.grads["w"], second.params["w"].grad)
+        self.assertIs(first.grads["w"], first.params["w"].grad)
+
+    def test_sequential_backward_is_disconnected(self):
+        model, _, _ = self._model()
+        model.forward(Array([1.0, 2.0, 3.0]))
+
+        with self.assertRaises(RuntimeError):
+            model.backward(Array([1.0, 1.0]))
 
     def test_empty_sequence_is_identity(self):
         model = Sequential([])

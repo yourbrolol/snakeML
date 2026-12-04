@@ -3,23 +3,119 @@ import unittest
 
 import matlib
 from debug.errors import ShapeError, ValidationError
-from matlib._array import broadcasting, linalg, manipulation, ops, stats
-from matlib._list import (
-    broadcasting as list_broadcasting,
+from matlib._kernels.cpu import broadcasting, linalg, manipulation, ops, stats
+from matlib.router import load_kernel
+from structs import Array, ArrayLike
+
+
+_ARRAYLIKE_METHODS = (
+    "__add__",
+    "__radd__",
+    "__sub__",
+    "__rsub__",
+    "__mul__",
+    "__rmul__",
+    "__truediv__",
+    "__rtruediv__",
+    "__pow__",
+    "__neg__",
+    "__abs__",
+    "__matmul__",
+    "exp",
+    "log",
+    "log2",
+    "log10",
+    "sqrt",
+    "square",
+    "abs",
+    "sin",
+    "cos",
+    "tan",
+    "asin",
+    "acos",
+    "atan",
+    "sinh",
+    "cosh",
+    "tanh",
+    "floor",
+    "ceil",
+    "round",
+    "sign",
+    "sum",
+    "mean",
+    "max",
+    "reshape",
+    "transpose",
+    "squeeze",
+    "matmul",
+    "matvec",
+    "dot",
+    "inner",
+    "outer",
+    "trace",
 )
-from matlib._list import (
-    linalg as list_linalg,
-)
-from matlib._list import (
-    manipulation as list_manipulation,
-)
-from matlib._list import (
-    ops as list_ops,
-)
-from matlib._list import (
-    stats as list_stats,
-)
-from structs.array.array import Array
+
+
+def _implements_array_like(cls):
+    """Fill in the protocol surface not used by kernel tests."""
+
+    def unsupported(*args, **kwargs):
+        raise NotImplementedError
+
+    for name in _ARRAYLIKE_METHODS:
+        if not hasattr(cls, name):
+            setattr(cls, name, unsupported)
+    return cls
+
+
+@_implements_array_like
+class IndexableLike:
+    """Generic ArrayLike that exposes n-dimensional indexing via an Array."""
+
+    def __init__(self, values):
+        self._array = Array(values)
+        self.data = self._array
+        self.shape = self._array.shape
+        self.ndim = self._array.ndim
+        self.size = self._array.size
+        self.dtype = self._array.dtype
+
+    def __getitem__(self, key):
+        value = self._array[key]
+        return value.item() if isinstance(value, Array) and value.ndim == 0 else value
+
+    def __getattr__(self, name):
+        return getattr(self._array, name)
+
+
+@_implements_array_like
+class IndexedOnlyLike(IndexableLike):
+    """Generic ArrayLike with nested ``data`` and no native Buffer."""
+
+    def __init__(self, values):
+        array = Array(values)
+        self._array = None
+        self.data = values
+        self.shape = array.shape
+        self.ndim = array.ndim
+        self.size = array.size
+        self.dtype = array.dtype
+
+    def __getitem__(self, key):
+        if not isinstance(key, tuple):
+            key = (key,)
+        node = self.data
+        for position in key:
+            node = node[position]
+        return node
+
+
+def _array_args(args):
+    return [Array(arg) if isinstance(arg, list) else arg for arg in args]
+
+
+def _generic_args(args, cls=IndexableLike):
+    return [cls(arg) if isinstance(arg, list) else arg for arg in args]
 
 
 class ArrayKernelTests(unittest.TestCase):
@@ -36,7 +132,7 @@ class ArrayKernelTests(unittest.TestCase):
         self.assertEqual(ops.sign(Array([-2, 0, 5])).tolist(), [-1, 0, 1])
         self.assertEqual(ops.round(Array([1.25, 1.35]), 1).tolist(), [1.2, 1.4])
         self.assertAlmostEqual(ops.exp(Array([0.0])).tolist()[0], 1.0)
-        self.assertEqual(ops._apply_unary(2.0, math.sqrt), math.sqrt(2.0))
+        self.assertAlmostEqual(ops.sqrt(Array(2.0)).item(), math.sqrt(2.0))
 
     def test_unary_kernels_validate_domains(self):
         with self.assertRaises(ValidationError):
@@ -66,6 +162,42 @@ class ArrayKernelTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             broadcasting.elementwise(Array([1, 2]), Array([1, 2, 3]), lambda x, y: x + y)
+
+    def test_simple_binary_kernels(self):
+        left, right = [7, 4], [3, 4]
+        cases = {
+            "sub": [4, 0],
+            "mul": [21, 16],
+            "div": [7 / 3, 1.0],
+            "truediv": [7 / 3, 1.0],
+            "floordiv": [2, 1],
+            "pow": [343, 256],
+            "mod": [1, 0],
+            "eq": [False, True],
+            "ne": [True, False],
+            "lt": [False, False],
+            "le": [False, True],
+            "gt": [True, False],
+            "ge": [True, True],
+        }
+
+        for name, expected in cases.items():
+            with self.subTest(name=name):
+                native = getattr(broadcasting, name)(Array(left), Array(right))
+                public = getattr(matlib, name)(Array(left), Array(right))
+                generic = getattr(broadcasting, name)(
+                    IndexableLike(left), IndexableLike(right)
+                )
+
+                self.assertIsInstance(native, Array)
+                self.assertEqual(native.tolist(), expected)
+                self.assertEqual(public.tolist(), expected)
+                self.assertEqual(Array(generic).tolist(), expected)
+
+        self.assertEqual(
+            matlib.sub(Array([[1, 2], [3, 4]]), 1).tolist(),
+            [[0, 1], [2, 3]],
+        )
 
     def test_linalg_kernels(self):
         a = Array([[1, 2, 3], [4, 5, 6]])
@@ -152,20 +284,17 @@ class ArrayKernelTests(unittest.TestCase):
         self.assertEqual(stats.sum_axis(array, axis=None, keepdims=True).tolist(), [[21]])
 
     def test_stats_validation(self):
-        with self.assertRaises(ValidationError):
-            stats.mean([])
-        with self.assertRaises(ValidationError):
-            stats.variance([])
-        with self.assertRaises(ValidationError):
-            stats.std([])
-        with self.assertRaises(ValidationError):
-            stats.max([])
-        with self.assertRaises(ValidationError):
-            stats.min([])
-        with self.assertRaises(ValidationError):
-            stats.argmax([])
-        with self.assertRaises(ValidationError):
-            stats.argmin([])
+        for name in (
+            "mean",
+            "variance",
+            "std",
+            "max",
+            "min",
+            "argmax",
+            "argmin",
+        ):
+            with self.subTest(name=name), self.assertRaises(ValidationError):
+                getattr(stats, name)(Array([]))
 
     def test_manipulation_kernels(self):
         a = Array([[1, 2, 3], [4, 5, 6]])
@@ -273,9 +402,8 @@ class ArrayKernelTests(unittest.TestCase):
         self.assertIsInstance(stacked, Array)
         self.assertEqual(stacked.tolist(), [[1, 2], [3, 4]])
 
-    def test_parity_with_list_kernels(self):
+    def test_parity_with_generic_arraylike(self):
         nested = [[1.0, 4.0], [9.0, 16.0]]
-        array = Array(nested)
 
         for name, args in {
             "exp": (nested,),
@@ -286,73 +414,85 @@ class ArrayKernelTests(unittest.TestCase):
             "sign": ([[-1, 0, 2]],),
             "round": ([1.25, 1.35], 1),
         }.items():
-            list_result = getattr(list_ops, name)(*[Array(arg) if isinstance(arg, Array) else arg for arg in args])
-            array_result = getattr(ops, name)(*[Array(arg) if isinstance(arg, list) else arg for arg in args])
-            self.assertEqual(Array(list_result).tolist(), array_result.tolist(), name)
+            with self.subTest(name=name):
+                expected = getattr(ops, name)(*_array_args(args))
+                actual = getattr(ops, name)(*_generic_args(args))
+                self.assertEqual(Array(actual).tolist(), expected.tolist())
 
-        list_result = list_broadcasting.elementwise(
-            [[1, 2], [3, 4]], [[10, 20], [30, 40]], lambda x, y: x * y
-        )
-        array_result = broadcasting.elementwise(
+        expected = broadcasting.elementwise(
             Array([[1, 2], [3, 4]]), Array([[10, 20], [30, 40]]), lambda x, y: x * y
         )
-        self.assertEqual(Array(list_result).tolist(), array_result.tolist())
+        actual = broadcasting.elementwise(
+            IndexableLike([[1, 2], [3, 4]]),
+            IndexableLike([[10, 20], [30, 40]]),
+            lambda x, y: x * y,
+        )
+        self.assertEqual(Array(actual).tolist(), expected.tolist())
 
-        list_result = list_linalg.matmul([[1, 2], [3, 4]], [[5, 6], [7, 8]])
-        array_result = linalg.matmul(Array([[1, 2], [3, 4]]), Array([[5, 6], [7, 8]]))
-        self.assertEqual(Array(list_result).tolist(), array_result.tolist())
+        expected = linalg.matmul(Array([[1, 2], [3, 4]]), Array([[5, 6], [7, 8]]))
+        actual = linalg.matmul(
+            IndexableLike([[1, 2], [3, 4]]), IndexableLike([[5, 6], [7, 8]])
+        )
+        self.assertEqual(Array(actual).tolist(), expected.tolist())
 
         self.assertEqual(
-            list_linalg.det(Array([[1, 2], [3, 4]])),
+            linalg.det(IndexableLike([[1, 2], [3, 4]])),
             linalg.det(Array([[1, 2], [3, 4]])),
         )
         self.assertEqual(
-            Array(list_linalg.transpose(Array([[1, 2], [3, 4]]))).tolist(),
+            Array(linalg.transpose(IndexableLike([[1, 2], [3, 4]]))).tolist(),
             linalg.transpose(Array([[1, 2], [3, 4]])).tolist(),
         )
 
-        self.assertEqual(list_stats.sum([1, 2, 3, 4]), stats.sum(Array([[1, 2], [3, 4]])))
-        self.assertEqual(list_stats.mean([1, 2, 3]), stats.mean(Array([1, 2, 3])))
+        self.assertEqual(stats.sum(IndexableLike([1, 2, 3, 4])), stats.sum(Array([[1, 2], [3, 4]])))
+        self.assertEqual(stats.mean(IndexableLike([1, 2, 3])), stats.mean(Array([1, 2, 3])))
         self.assertAlmostEqual(
-            list_stats.variance([1, 2, 3]), stats.variance(Array([1, 2, 3]))
+            stats.variance(IndexableLike([1, 2, 3])), stats.variance(Array([1, 2, 3]))
         )
 
-        list_result = list_manipulation.concatenate(
-            [Array([[1], [2]]), Array([[3], [4]])], axis=0
+        actual = manipulation.concatenate(
+            [IndexableLike([[1], [2]]), IndexableLike([[3], [4]])], axis=0
         )
-        array_result = manipulation.concatenate(
-            [Array([[1], [2]]), Array([[3], [4]])], axis=0
-        )
-        self.assertEqual(Array(list_result).tolist(), array_result.tolist())
+        expected = manipulation.concatenate([Array([[1], [2]]), Array([[3], [4]])], axis=0)
+        self.assertEqual(Array(actual).tolist(), expected.tolist())
 
-        list_result = list_manipulation.stack(
-            [Array([[1], [2]]), Array([[3], [4]])], axis=1
+        actual = manipulation.stack(
+            [IndexableLike([[1], [2]]), IndexableLike([[3], [4]])], axis=1
         )
-        array_result = manipulation.stack(
-            [Array([[1], [2]]), Array([[3], [4]])], axis=1
-        )
-        self.assertEqual(Array(list_result).tolist(), array_result.tolist())
+        expected = manipulation.stack([Array([[1], [2]]), Array([[3], [4]])], axis=1)
+        self.assertEqual(Array(actual).tolist(), expected.tolist())
 
-        list_result = list_manipulation.flip(Array([[1, 2], [3, 4]]), axis=1)
-        array_result = manipulation.flip(Array([[1, 2], [3, 4]]), axis=1)
-        self.assertEqual(Array(list_result).tolist(), array_result.tolist())
+        actual = manipulation.flip(IndexableLike([[1, 2], [3, 4]]), axis=1)
+        expected = manipulation.flip(Array([[1, 2], [3, 4]]), axis=1)
+        self.assertEqual(Array(actual).tolist(), expected.tolist())
 
-        list_result = list_manipulation.split(Array([[1, 2], [3, 4]]), 2, axis=1)
-        array_result = manipulation.split(Array([[1, 2], [3, 4]]), 2, axis=1)
+        actual = manipulation.split(IndexableLike([[1, 2], [3, 4]]), 2, axis=1)
+        expected = manipulation.split(Array([[1, 2], [3, 4]]), 2, axis=1)
         self.assertEqual(
-            [Array(part).tolist() for part in list_result],
-            [part.tolist() for part in array_result],
+            [Array(part).tolist() for part in actual],
+            [part.tolist() for part in expected],
         )
 
-        list_result = list_manipulation.unbind(Array([[1, 2], [3, 4]]), axis=0)
-        array_result = manipulation.unbind(Array([[1, 2], [3, 4]]), axis=0)
+        actual = manipulation.unbind(IndexableLike([[1, 2], [3, 4]]), axis=0)
+        expected = manipulation.unbind(Array([[1, 2], [3, 4]]), axis=0)
         self.assertEqual(
-            [Array(part).tolist() if isinstance(part, list) else part for part in list_result],
-            [part.tolist() if isinstance(part, Array) else part for part in array_result],
+            [Array(part).tolist() if isinstance(part, list) else part for part in actual],
+            [part.tolist() if isinstance(part, Array) else part for part in expected],
         )
 
+    def test_generic_arraylike_uses_indexing_branch(self):
+        operand = IndexedOnlyLike([[1.0, 4.0], [9.0, 16.0]])
+        self.assertIsInstance(operand, ArrayLike)
+        self.assertEqual(Array(ops.sqrt(operand)).tolist(), [[1.0, 2.0], [3.0, 4.0]])
+        self.assertEqual(stats.sum(operand), 30.0)
+        self.assertEqual(
+            Array(broadcasting.elementwise(operand, IndexedOnlyLike([[1, 2], [3, 4]]), lambda x, y: x + y)).tolist(),
+            [[2.0, 6.0], [12.0, 20.0]],
+        )
 
-
+    def test_rejects_non_arraylike_operands(self):
+        with self.assertRaises(TypeError):
+            matlib.exp([[1.0, 2.0]])
 
     def test_view_edge_cases(self):
         a = Array([[1, 2, 3], [4, 5, 6]])
@@ -380,6 +520,20 @@ class ArrayKernelTests(unittest.TestCase):
         self.assertEqual(empty.shape, (0, 2))
         self.assertEqual(empty.tolist(), [])
 
-if __name__ == "__main__":
 
+class KernelRoutingTests(unittest.TestCase):
+    def test_default_and_explicit_kernel(self):
+        a = Array([1.0, 4.0])
+        self.assertEqual(matlib.sqrt(a).tolist(), matlib.sqrt(a, kernel="cpu").tolist())
+
+    def test_unknown_kernel(self):
+        with self.assertRaises(ValueError):
+            matlib.exp(Array([1.0]), kernel="missing")
+
+    def test_kernel_cache_reuses_module(self):
+        load_kernel.cache_clear()
+        self.assertIs(load_kernel("cpu"), load_kernel("cpu"))
+
+
+if __name__ == "__main__":
     unittest.main()

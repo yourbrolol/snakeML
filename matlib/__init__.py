@@ -1,57 +1,12 @@
-"""Math kernel library for snakeML.
+"""Math kernels for snakeML.
 
-Public functions are routed to an implementation for the operand type.
-Nested lists use :mod:`matlib._list`, Array instances use
-:mod:`matlib._array`, and representation-independent helpers live in
-:mod:`matlib._gen`.
-
-Note: re-exported names such as ``abs``, ``sum``, ``min`` and ``max``
-intentionally shadow their builtins within this module.
+Public functions are flat and device-routed.  They accept native ``Array``
+operands and generic ``ArrayLike`` operands; nested lists must be converted to
+``Array`` by the caller.
 """
 
-from .protocol import (
-    abs,
-    acos,
-    asin,
-    atan,
-    broadcast,
-    cholesky,
-    concatenate,
-    cos,
-    cosh,
-    cross,
-    det,
-    elementwise,
-    exp,
-    flip,
-    inverse,
-    log,
-    matmul,
-    matvec,
-    max,
-    max_axis,
-    mean,
-    mean_axis,
-    normal,
-    outer,
-    permute,
-    sin,
-    sinh,
-    solve,
-    split,
-    sqrt,
-    stack,
-    std,
-    sum,
-    sum_axis,
-    tan,
-    tanh,
-    tensordot,
-    transpose,
-    unbind,
-    variance,
-    variance_axis,
-)
-from .protocol import __all__
+from .ops import *  # noqa: F403
+from .ops import __all__
+from .router import DEFAULT_KERNEL, direct_route, load_kernel
 
-__all__ = list(__all__)
+__all__ = list(__all__) + ["DEFAULT_KERNEL", "direct_route", "load_kernel"]

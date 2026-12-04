@@ -24,6 +24,8 @@ __all__ = ["ArrayConstructors"]
 class ArrayConstructors(ArrayProtocol):
     """Mixin providing constructor-style Array methods."""
 
+    # TODO: star the shape arg in some functions for qol
+
     @classmethod
     def full(cls, shape: ShapeArg, value: FillValue | Callable = 0) -> Self:
         """Creates an Array of the given shape filled with a specified value.
