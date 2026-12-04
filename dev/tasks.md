@@ -3,17 +3,20 @@
 ### Critical
 
 ### High
-- Write PROPER _array kernels (shouldn't have trusted opencode there)
+- Review all the code, make a list of possible changes
 
 ### Medium
+- Revise and rewrite the documentation (+ comments, docstrings)
 
 ### Low
 
 ## Other
 ### In progress (name -> branch name)
+- BRUTALLY test primary library components (autotests AND manually) -> (no branch)
 
 ### Investigating (name -> user : Optional)
 
 ### Done
 - Make Array use buffer type data -> refactor/bufferize.
 - Implement an autograd -> feat/autograd.
+- Write PROPER kernels -> feat/autograd
