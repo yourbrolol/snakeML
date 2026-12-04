@@ -16,6 +16,10 @@ dev = ["pytest", "mypy"]
 [tool.setuptools.packages.find]
 where = ["."]
 
+[tool.pytest.ini_options]
+# localdev/ is a gitignored scratchpad, not part of the test suite.
+testpaths = ["tests"]
+
 [tool.mypy]
 # mypy >= 2.4 cannot target 3.9, so this is the lowest version it accepts.
 # The code itself stays 3.9-compatible at runtime: every modern syntax use is
