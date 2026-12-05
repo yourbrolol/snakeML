@@ -14,11 +14,13 @@ dependencies = []
 dev = ["pytest", "mypy"]
 
 [tool.setuptools.packages.find]
-where = ["."]
+where = ["src"]
 
 [tool.pytest.ini_options]
 # localdev/ is a gitignored scratchpad, not part of the test suite.
 testpaths = ["tests"]
+# Make src/ importable without requiring `pip install -e .`.
+pythonpath = ["src"]
 
 [tool.mypy]
 # mypy >= 2.4 cannot target 3.9, so this is the lowest version it accepts.
@@ -26,7 +28,7 @@ testpaths = ["tests"]
 # either behind `from __future__ import annotations` or a sys.version_info
 # guard in structs/dtypes.py.
 python_version = "3.10"
-files = ["structs", "matlib", "debug"]
+files = ["src/snakeml/structs", "src/snakeml/matlib", "src/snakeml/debug"]
 # These are the checks that matter for the annotations in structs/.
 warn_unused_configs = true
 warn_redundant_casts = true

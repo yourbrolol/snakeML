@@ -1,9 +1,9 @@
 import math
 import unittest
 
-from basic.transformers import Embedding
-from debug.errors import ShapeError, ValidationError
-from structs.array.array import Array
+from snakeml.basic.transformers import Embedding
+from snakeml.debug.errors import ShapeError, ValidationError
+from snakeml.structs.array.array import Array
 
 
 class ArrayTests(unittest.TestCase):

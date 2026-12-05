@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from basic.activations import (
+from snakeml.basic.activations import (
     GELU,
     LinearActivation,
     ReLU,
@@ -9,13 +9,13 @@ from basic.activations import (
     Softmax,
     Tanh,
 )
-from basic.criterions import MSE, CrossEntropy
-from basic.layers import Conv2D, Layer, Linear, MaxPool2D
-from basic.nn import LayerList, Sequential
-from basic.optimizers import SGD, Adam
-from basic.transformers import Attention, Embedding, LayerNorm, PosEmbedding, Residual
-from basic.utils import im2col
-from structs import Array
+from snakeml.basic.criterions import MSE, CrossEntropy
+from snakeml.basic.layers import Conv2D, Layer, Linear, MaxPool2D
+from snakeml.basic.nn import LayerList, Sequential
+from snakeml.basic.optimizers import SGD, Adam
+from snakeml.basic.transformers import Attention, Embedding, LayerNorm, PosEmbedding, Residual
+from snakeml.basic.utils import im2col
+from snakeml.structs import Array
 
 
 def _set(linear, w, b):

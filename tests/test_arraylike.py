@@ -1,8 +1,8 @@
 import unittest
 
-from basic.criterions import MSE
-from structs import Array, ArrayLike
-from autograd.main import Value
+from snakeml.basic.criterions import MSE
+from snakeml.structs import Array, ArrayLike
+from snakeml.autograd.main import Value
 
 
 class ArrayLikeTests(unittest.TestCase):

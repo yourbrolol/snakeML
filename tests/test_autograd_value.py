@@ -1,7 +1,7 @@
 import unittest
 
-from autograd import Value
-from structs import Array
+from snakeml.autograd import Value
+from snakeml.structs import Array
 
 
 class ValueCoreTests(unittest.TestCase):

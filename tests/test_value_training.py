@@ -1,14 +1,14 @@
 import math
 import unittest
 
-from autograd import Value
-from basic import Linear, Sequential
-from basic.activations import GELU, ReLU, Sigmoid, Softmax, Tanh
-from basic.criterions import CrossEntropy, MSE
-from basic.layers import Conv2D
-from basic.optimizers import Adam, SGD
-from basic.transformers import Attention, Embedding, LayerNorm
-from structs import Array
+from snakeml.autograd import Value
+from snakeml.basic import Linear, Sequential
+from snakeml.basic.activations import GELU, ReLU, Sigmoid, Softmax, Tanh
+from snakeml.basic.criterions import CrossEntropy, MSE
+from snakeml.basic.layers import Conv2D
+from snakeml.basic.optimizers import Adam, SGD
+from snakeml.basic.transformers import Attention, Embedding, LayerNorm
+from snakeml.structs import Array
 
 
 def _fixed_layer() -> Linear:

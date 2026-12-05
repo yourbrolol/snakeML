@@ -1,6 +1,6 @@
 import pytest
 
-from debug import (
+from snakeml.debug import (
     clear_context,
     configure,
     current_context,
@@ -14,7 +14,7 @@ from debug import (
     set_level,
     update_context,
 )
-from debug.errors import ShapeError, ValidationError
+from snakeml.debug.errors import ShapeError, ValidationError
 
 
 def test_logger_emits_formatted_messages(capsys):

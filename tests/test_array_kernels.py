@@ -1,11 +1,11 @@
 import math
 import unittest
 
-import matlib
-from debug.errors import ShapeError, ValidationError
-from matlib._kernels.cpu import broadcasting, linalg, manipulation, ops, stats
-from matlib.router import load_kernel
-from structs import Array, ArrayLike
+import snakeml.matlib as matlib
+from snakeml.debug.errors import ShapeError, ValidationError
+from snakeml.matlib._kernels.cpu import broadcasting, linalg, manipulation, ops, stats
+from snakeml.matlib.router import load_kernel
+from snakeml.structs import Array, ArrayLike
 
 
 _ARRAYLIKE_METHODS = (
