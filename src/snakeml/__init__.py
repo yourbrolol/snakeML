@@ -5,7 +5,7 @@ The public API lives in the subpackages:
 - :mod:`snakeml.structs` - the ``Array`` data structure.
 - :mod:`snakeml.autograd` - the ``Value`` autograd type.
 - :mod:`snakeml.matlib` - array math kernels.
-- :mod:`snakeml.basic` - layers, activations, losses and optimizers.
+- :mod:`snakeml.training` - layers, activations, losses and optimizers.
 - :mod:`snakeml.debug` - logging, validation and diagnostics helpers.
 
 This module intentionally re-exports nothing, to avoid import cycles between

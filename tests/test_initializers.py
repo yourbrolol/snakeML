@@ -1,6 +1,6 @@
 import unittest
 
-from snakeml.basic.initializers import (
+from snakeml.training.initializers import (
     KaimingNormal,
     KaimingUniform,
     Normal,

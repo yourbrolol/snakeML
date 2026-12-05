@@ -8,13 +8,13 @@ This is a walkthrough through the SnakeML codebase, from the bottom layer up. Re
 mllib/
 ├── matlib/        pure math on nested lists (no class dispatch)   ← layer 1
 ├── structs/       the Array container, composed from mixins      ← layer 2
-├── basic/         NN layers, losses, optimizers                  ← layer 3
+├── training/      NN layers, losses, optimizers                  ← layer 3
 ├── debug/         logging / validation / errors (cross-cutting)
 ├── localdev/      scratch demo & experiment scripts
 └── tests/         pytest + unittest
 ```
 
-Dependencies flow one way: `basic` → `structs` → `matlib`, with `debug` used by all of them.
+Dependencies flow one way: `training` → `structs` → `matlib`, with `debug` used by all of them.
 
 ---
 
@@ -32,7 +32,7 @@ Small, mostly-independent modules you should read first because *everything* imp
 | `debug/formatter.py` | `[snakeML]`-prefix formatting, `describe(value)` — one-line human-readable object dump |
 | `debug/diagnostics.py` | JSON-ish runtime snapshots for log lines |
 
-The pattern used everywhere in `basic/`:
+The pattern used everywhere in `training/`:
 
 ```python
 from debug.context import operation_context
@@ -116,9 +116,9 @@ Key things to know before hacking on the Array:
 
 ---
 
-## Level 3 — `basic/`: layers, losses, optimizers
+## Level 3 — `training/`: layers, losses, optimizers
 
-### `basic/layers.py` — the core abstraction
+### `training/layers.py` — the core abstraction
 
 ```python
 class Layer:
@@ -136,18 +136,18 @@ class Layer:
 - forward: `w.matmul(input) + b` under `operation_context("linear.forward")`
 - backward: `grads["w"] = grad.outer(self.input)`, `grads["b"] = grad`, returns `w.T.matmul(grad)`
 
-`Conv2D(input_dim, output_dim, kernel, stride)` uses `basic/utils.im2col` (patch extraction via `input[:, y:y+KH, x:x+KW]` slice tricks) + `tensordot` over the last three axes. (`MaxPool2D` is a placeholder.)
+`Conv2D(input_dim, output_dim, kernel, stride)` uses `training/utils.im2col` (patch extraction via `input[:, y:y+KH, x:x+KW]` slice tricks) + `tensordot` over the last three axes. (`MaxPool2D` is a placeholder.)
 
-### `basic/activations.py`
+### `training/activations.py`
 
 All subclasses of `Activation(Layer)`: `ReLU`, `Sigmoid`, `Tanh`, `GELU` (tanh approx + hand-derived backward), `Softmax` (max-subtracted for stability; supports 1-D and row-wise 2-D; compact Jacobian backward `p*(g - (p*g).sum())`), `LinearActivation` (identity). Convention: forward coerces non-`Array` inputs and caches `self.input`/`self.output` for the derivative.
 
-### `basic/criterions.py`
+### `training/criterions.py`
 
 - `MSE`: forward `0.5*(y_pred-y_true)**2` (elementwise), backward `(y_pred - y_true)` — the 0.5 cancels the d²/dx².
 - `CrossEntropy`: assumes pred is **already softmax probabilities** and targets are one-hot; backward `(y_pred - y_true)/N`. Heavily instrumented: `operation_context`, `ensure_type`, failures become `OperationError`.
 
-### `basic/optimizers.py`
+### `training/optimizers.py`
 
 ```python
 class Optimizer:
@@ -156,12 +156,12 @@ class Optimizer:
 
 Pass `model.layers`. `step()` walks `(dotted_path, params_dict, key, grad)` via `_recursive_items` — so a nested `params["w"]["Q"]` (as used by `Attention`) falls out for free — and mutates each leaf in place. `SGD` is `params -= lr * grad`; `Adam` adds bias-corrected moments. `zero_grad()` zeroes each gradient buffer in place, which keeps the aliases between `layer.grads` and `param.grad` valid.
 
-### `basic/nn.py`
+### `training/nn.py`
 
 - `LayerList(list)` registers each layer as `submodules["<index>"]`.
 - `Sequential` chains `forward` left-to-right, producing an `autograd.Value` graph; call `loss.backward()` to walk it. The handwritten `Layer.backward` methods remain available for manual compatibility, but `Sequential.backward` itself is disconnected.
 
-### `basic/initializers.py` & `basic/transformers.py`
+### `training/initializers.py` & `training/transformers.py`
 
 Initializers are functors (`__call__`): `Zeros/Ones/Normal/Uniform/Constant/Xavier*/Kaiming*`, used by `Linear` (default `XavierNormal`); `Constant(value, shape)` takes the value first. `transformers.py` has experimental building blocks: `Embedding` (sparse row-gradient accumulation into `grads["w"]`), `LayerNorm`, `Residual`, single-head `Attention` (hand-derived backward, nested parameter dict).
 
@@ -193,5 +193,5 @@ Coverage: `test_array.py` (indexing, stats, linalg, embedding-optimizer interact
 2. `matlib/broadcasting.py` — how elementwise math actually works.
 3. `structs/array/array.py` + `protocol.py` + `mixins.py` — the container.
 4. Pick one mixin (`ops.py` is the most instructive) and the tests of it.
-5. `basic/layers.py`, then `activations.py`, `criterions.py`, `optimizers.py`, `nn.py`.
+5. `training/layers.py`, then `activations.py`, `criterions.py`, `optimizers.py`, `nn.py`.
 6. Run `localdev/nn_test.py`; add a step counter and print `layer.grads` each iteration — that's the backprop mechanism laid bare.

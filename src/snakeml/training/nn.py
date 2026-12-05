@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Sequence
 
-from snakeml.basic.layers import Layer
+from snakeml.training.layers import Layer
 from snakeml.debug import get_logger, operation_context
 
 logger = get_logger(__name__)

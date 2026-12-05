@@ -1,6 +1,6 @@
 """Transformer-style building blocks: embeddings, normalization and attention.
 
-Supplements :mod:`snakeml.basic.layers` with pieces used by transformer
+Supplements :mod:`snakeml.training.layers` with pieces used by transformer
 architectures: token/position :class:`Embedding`, :class:`LayerNorm`,
 :class:`Residual` wrapping and scaled dot-product :class:`Attention`
 with hand-derived backward passes.
@@ -12,8 +12,8 @@ import math
 from typing import Any, Callable, Dict, Optional, Tuple
 
 from snakeml.autograd import Value
-from snakeml.basic.activations import Softmax
-from snakeml.basic.optimizers import SGD
+from snakeml.training.activations import Softmax
+from snakeml.training.optimizers import SGD
 from snakeml.structs import Array
 
 from .layers import Layer
@@ -357,7 +357,7 @@ class Attention(Layer):
         params["w"]: ``Q``/``K``/``V`` projection matrices ``(d_model, d_model)``.
         grads["w"]: Matching gradient dicts populated by ``backward``.
         d_model: Embedding dimensionality, used as the scale factor.
-        softmax: Cached :class:`~snakeml.basic.activations.Softmax` used on scores.
+        softmax: Cached :class:`~snakeml.training.activations.Softmax` used on scores.
     """
 
     def __init__(self, window_size: int, d_model: int) -> None:

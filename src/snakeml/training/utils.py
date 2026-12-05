@@ -1,7 +1,7 @@
 """Shared helpers for layer implementations.
 
 Hosts :func:`im2col`, the image-to-column patch extractor backing
-:class:`snakeml.basic.layers.Conv2D`'s im2col-based convolution, and its inverse
+:class:`snakeml.training.layers.Conv2D`'s im2col-based convolution, and its inverse
 :func:`col2im` used by the convolution backward pass.
 """
 

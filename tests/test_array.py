@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from snakeml.basic.transformers import Embedding
+from snakeml.training.transformers import Embedding
 from snakeml.debug.errors import ShapeError, ValidationError
 from snakeml.structs.array.array import Array
 

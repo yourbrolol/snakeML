@@ -5,7 +5,7 @@ This is the design for the new `matlib` test package. `matlib_old` stays as-is; 
 ## 1. Context and current state
 
 - New `matlib` currently contains only `ops.py` (a `route` decorator, `_loaded` cache, one dummy `add`), `kernels/cpu/ops.py` (dummy `add`), an empty `matlib/__init__.py`, and no `kernels/__init__.py`.
-- Callers depend on a **flat API**: `matlib.exp(x)`, `matlib.matmul(a, b)`, `from matlib import normal`. See `structs/array/*.py` and `basic/{activations,initializers}.py`. Flat functions must remain.
+- Callers depend on a **flat API**: `matlib.exp(x)`, `matlib.matmul(a, b)`, `from matlib import normal`. See `structs/array/*.py` and `training/{activations,initializers}.py`. Flat functions must remain.
 - `ArrayLike` (`structs/arraylike.py`) is an ndarray protocol: `data`, `shape`, `ndim`, `size`, `dtype`, operators, and ndarray methods. It carries **no differentiability obligation**.
 
 ## 2. Locked decisions

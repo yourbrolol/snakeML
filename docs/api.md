@@ -33,10 +33,10 @@ import matlib
 - **manipulation**: `concatenate stack split unbind flip`
 - **rng**: `normal(mean=0.0, std=1.0)`
 
-## basic
+## training
 
 ```python
-import basic
+import training
 ```
 
 - **Layers**: `Layer` · `Linear(input_dim, output_dim, initializer)` · `Conv2D(input_dim, output_dim, kernel, stride)` · `MaxPool2D` (placeholder)
@@ -46,7 +46,7 @@ import basic
 - **Networks**: `Sequential(layers)` — graph-building `forward`; call `loss.backward()` for gradients, then the optimizer's `step`
 - **Initializers** (functors): `Zeros Ones Normal Uniform Constant XavierNormal XavierUniform KaimingNormal KaimingUniform`
 - **Transformers** (experimental): `Embedding` `PosEmbedding` `LayerNorm` `Residual` `Attention`
-- `from basic.utils import im2col`
+- `from training.utils import im2col`
 
 ## debug
 

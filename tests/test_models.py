@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from snakeml.basic.activations import (
+from snakeml.training.activations import (
     GELU,
     LinearActivation,
     ReLU,
@@ -9,12 +9,12 @@ from snakeml.basic.activations import (
     Softmax,
     Tanh,
 )
-from snakeml.basic.criterions import MSE, CrossEntropy
-from snakeml.basic.layers import Conv2D, Layer, Linear, MaxPool2D
-from snakeml.basic.nn import LayerList, Sequential
-from snakeml.basic.optimizers import SGD, Adam
-from snakeml.basic.transformers import Attention, Embedding, LayerNorm, PosEmbedding, Residual
-from snakeml.basic.utils import im2col
+from snakeml.training.criterions import MSE, CrossEntropy
+from snakeml.training.layers import Conv2D, Layer, Linear, MaxPool2D
+from snakeml.training.nn import LayerList, Sequential
+from snakeml.training.optimizers import SGD, Adam
+from snakeml.training.transformers import Attention, Embedding, LayerNorm, PosEmbedding, Residual
+from snakeml.training.utils import im2col
 from snakeml.structs import Array
 
 

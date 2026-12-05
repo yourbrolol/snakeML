@@ -16,9 +16,9 @@ Everything lives in plain packages — add the repo root to your path (or `pip i
 
 ```python
 from structs import Array
-from basic import Sequential, Linear, ReLU
-from basic.criterions import MSE
-from basic.optimizers import Adam
+from training import Sequential, Linear, ReLU
+from training.criterions import MSE
+from training.optimizers import Adam
 
 # tiny regression problem: y = x0 + x1
 X = [
@@ -53,9 +53,9 @@ when you pass a plain `Array` or list. Parameters are promoted to
 
 ```python
 from autograd import Value
-from basic import Linear
-from basic.criterions import MSE
-from basic.optimizers import SGD
+from training import Linear
+from training.criterions import MSE
+from training.optimizers import SGD
 
 model = Linear(2, 1)
 opt = SGD([model], lr=0.01)

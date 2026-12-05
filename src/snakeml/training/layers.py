@@ -3,7 +3,7 @@
 :class:`Layer` defines the shared parameter/submodule plumbing; concrete
 subclasses (:class:`Linear`, :class:`Conv2D`, :class:`MaxPool2D`)
 implement ``forward``/``backward`` and populate ``grads`` for the
-optimizers in :mod:`snakeml.basic.optimizers`.
+optimizers in :mod:`snakeml.training.optimizers`.
 """
 
 from __future__ import annotations
@@ -11,8 +11,8 @@ from __future__ import annotations
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 from snakeml.autograd import Value
-from snakeml.basic.initializers import Constant
-from snakeml.basic.utils import col2im, im2col
+from snakeml.training.initializers import Constant
+from snakeml.training.utils import col2im, im2col
 from snakeml.debug import get_logger, operation_context
 from snakeml.structs import Array, ArrayLike
 
@@ -147,7 +147,7 @@ class Linear(Layer):
         """Initialize weights via ``initializer`` (Xavier normal by default) and zero bias."""
         super().__init__()
         if initializer is None:
-            from snakeml.basic.initializers import XavierNormal
+            from snakeml.training.initializers import XavierNormal
 
             initializer = XavierNormal()
         self.params["w"] = initializer([output_dim, input_dim], input_dim, output_dim)
@@ -235,7 +235,7 @@ class Linear(Layer):
 
 
 class Conv2D(Layer):
-    """2D convolution implemented via :func:`snakeml.basic.utils.im2col` + tensordot.
+    """2D convolution implemented via :func:`snakeml.training.utils.im2col` + tensordot.
 
     Input is ``(C, H, W)``; output is ``(out_c, 1, out_h, out_w)``.
     """
@@ -259,7 +259,7 @@ class Conv2D(Layer):
         """
         super().__init__()
         if initializer is None:
-            from snakeml.basic.initializers import XavierNormal
+            from snakeml.training.initializers import XavierNormal
 
             initializer = XavierNormal()
         self.params["w"] = initializer(

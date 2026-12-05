@@ -1,7 +1,7 @@
 """Activation layers for snakeML neural networks.
 
 Every activation derives from :class:`Activation` (itself a
-:class:`snakeml.basic.layers.Layer`) and exposes ``forward``/``backward`` pairs
+:class:`snakeml.training.layers.Layer`) and exposes ``forward``/``backward`` pairs
 operating element-wise on :class:`~snakeml.structs.Array` inputs.
 """
 
@@ -11,7 +11,7 @@ from math import pi, sqrt
 from typing import Any, Optional, Union
 
 from snakeml.autograd import Value
-from snakeml.basic.layers import Layer
+from snakeml.training.layers import Layer
 from snakeml.debug import get_logger
 from snakeml.debug.errors import ShapeError
 from snakeml.structs import Array

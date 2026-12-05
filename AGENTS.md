@@ -41,7 +41,7 @@ implemented in Python and it's stdlib.
 ## Project structure
 
 - autograd: autograd implementation, backward functions.
-- basic: model implementations.
+- training: model implementations.
 - debug: debugging logic.
 - dev: developer notes
 - docs: project documentation.

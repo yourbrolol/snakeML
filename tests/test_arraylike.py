@@ -1,6 +1,6 @@
 import unittest
 
-from snakeml.basic.criterions import MSE
+from snakeml.training.criterions import MSE
 from snakeml.structs import Array, ArrayLike
 from snakeml.autograd.main import Value
 
