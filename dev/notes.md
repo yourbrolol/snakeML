@@ -1,0 +1,3 @@
+- Sequential.backward() is disconnected: might be a thing agent did
+- Optimizer requires model layers, not a big of an issue but annoying tho
+- Training models is cumbersome - adding model.train() would be a blessing
