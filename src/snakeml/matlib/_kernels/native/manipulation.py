@@ -1,4 +1,4 @@
-"""CPU shape manipulation kernels."""
+"""Native shape manipulation kernels."""
 
 from __future__ import annotations
 

@@ -4,7 +4,7 @@ This is the design for the new `matlib` test package. `matlib_old` stays as-is; 
 
 ## 1. Context and current state
 
-- New `matlib` currently contains only `ops.py` (a `route` decorator, `_loaded` cache, one dummy `add`), `kernels/cpu/ops.py` (dummy `add`), an empty `matlib/__init__.py`, and no `kernels/__init__.py`.
+- New `matlib` currently contains only `ops.py` (a `route` decorator, `_loaded` cache, one dummy `add`), `kernels/native/ops.py` (dummy `add`), an empty `matlib/__init__.py`, and no `kernels/__init__.py`.
 - Callers depend on a **flat API**: `matlib.exp(x)`, `matlib.matmul(a, b)`, `from matlib import normal`. See `structs/array/*.py` and `training/{activations,initializers}.py`. Flat functions must remain.
 - `ArrayLike` (`structs/arraylike.py`) is an ndarray protocol: `data`, `shape`, `ndim`, `size`, `dtype`, operators, and ndarray methods. It carries **no differentiability obligation**.
 
@@ -63,7 +63,7 @@ Stale imports must be repointed when the new API lands:
 1. Package skeleton, device registry, cache, kernel contract.
 2. `Command` and the general-list container (including sublists and references).
 3. Flat API with `now=True`, re-exported from `matlib/__init__.py`.
-4. Port the CPU kernel ops with the two-branch rule; grow `execution_list` with the API.
+4. Port the native kernel ops with the two-branch rule; grow `execution_list` with the API.
 5. Repoint stale imports.
 6. Module-loading tests.
 (also change as needed)

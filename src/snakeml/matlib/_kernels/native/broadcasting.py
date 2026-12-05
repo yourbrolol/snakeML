@@ -1,4 +1,4 @@
-"""CPU broadcasting and binary element-wise kernels."""
+"""Native broadcasting and binary element-wise kernels."""
 
 from __future__ import annotations
 

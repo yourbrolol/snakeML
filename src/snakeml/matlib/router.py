@@ -7,8 +7,8 @@ from importlib import import_module
 from types import ModuleType
 from typing import Any, Callable, TypeVar
 
-DEFAULT_KERNEL = "cpu"
-_KERNELS = {"cpu"}
+DEFAULT_KERNEL = "native"
+_KERNELS = {"native"}
 
 
 @lru_cache(maxsize=None)

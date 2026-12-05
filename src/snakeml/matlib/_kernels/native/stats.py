@@ -1,4 +1,4 @@
-"""CPU reduction kernels."""
+"""Native reduction kernels."""
 
 from __future__ import annotations
 

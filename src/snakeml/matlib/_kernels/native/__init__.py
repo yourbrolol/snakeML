@@ -1,4 +1,4 @@
-"""CPU device kernel: the default matlib implementation."""
+"""Native device kernel: the default matlib implementation."""
 
 from .broadcasting import *
 from .broadcasting import __all__ as broadcasting_all

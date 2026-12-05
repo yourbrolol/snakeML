@@ -3,7 +3,7 @@ import unittest
 
 import snakeml.matlib as matlib
 from snakeml.debug.errors import ShapeError, ValidationError
-from snakeml.matlib._kernels.cpu import broadcasting, linalg, manipulation, ops, stats
+from snakeml.matlib._kernels.native import broadcasting, linalg, manipulation, ops, stats
 from snakeml.matlib.router import load_kernel
 from snakeml.structs import Array, ArrayLike
 
@@ -524,7 +524,7 @@ class ArrayKernelTests(unittest.TestCase):
 class KernelRoutingTests(unittest.TestCase):
     def test_default_and_explicit_kernel(self):
         a = Array([1.0, 4.0])
-        self.assertEqual(matlib.sqrt(a).tolist(), matlib.sqrt(a, kernel="cpu").tolist())
+        self.assertEqual(matlib.sqrt(a).tolist(), matlib.sqrt(a, kernel="native").tolist())
 
     def test_unknown_kernel(self):
         with self.assertRaises(ValueError):
@@ -532,7 +532,7 @@ class KernelRoutingTests(unittest.TestCase):
 
     def test_kernel_cache_reuses_module(self):
         load_kernel.cache_clear()
-        self.assertIs(load_kernel("cpu"), load_kernel("cpu"))
+        self.assertIs(load_kernel("native"), load_kernel("native"))
 
 
 if __name__ == "__main__":

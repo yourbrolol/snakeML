@@ -1,4 +1,4 @@
-"""CPU linear algebra kernels."""
+"""Native linear algebra kernels."""
 
 from __future__ import annotations
 

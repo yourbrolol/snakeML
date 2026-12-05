@@ -1,4 +1,4 @@
-"""CPU random scalar generators."""
+"""Native random scalar generators."""
 
 from __future__ import annotations
 

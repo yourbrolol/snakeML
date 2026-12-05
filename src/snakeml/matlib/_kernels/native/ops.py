@@ -1,4 +1,4 @@
-"""CPU element-wise unary kernels."""
+"""Native element-wise unary kernels."""
 
 from __future__ import annotations
 
