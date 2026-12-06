@@ -20,7 +20,7 @@ ds = Dataset.from_csv(
     has_header=True,
     convert=True,
 )
-train_ds, test_ds = train_test_split(ds, test_size=0.2, shuffle=True, seed=42)
+train_ds, test_ds = train_test_split(ds, test_size=0.1, shuffle=True, seed=42)
 
 # Fit scaling on the training split only, then reuse the same statistics on
 # the test split. Scaling the target as well keeps the loss (and therefore the
@@ -34,7 +34,7 @@ model = Sequential([Linear(5, 32), ReLU(), Linear(32, 16), ReLU(), Linear(16, 1)
 criterion = MSE()
 optimizer = Adam(model.layers, lr=0.01)
 
-epochs = 100
+epochs = 75
 n_train = len(train_x)
 for epoch in range(epochs):
     total_loss = 0.0
