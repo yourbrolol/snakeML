@@ -165,3 +165,92 @@ class Dataset(Generic[T]):
             return False
         self._ensure_index(0)
         return len(self._cache) > 0
+
+    def map(self, fn: Callable[[T], Any]) -> "Dataset[Any]":
+        """Return a lazy dataset with ``fn`` applied to each item.
+
+        The mapping is applied on demand as items are consumed.
+        """
+        def _mapped() -> Iterator[Any]:
+            for item in self:
+                yield fn(item)
+
+        return Dataset(_mapped())
+
+    def filter(self, predicate: Callable[[T], bool]) -> "Dataset[T]":
+        """Return a lazy dataset containing items where ``predicate(item)`` is true."""
+        def _filtered() -> Iterator[T]:
+            for item in self:
+                if predicate(item):
+                    yield item
+
+        return Dataset(_filtered())
+
+    def column(self, key: Any) -> "Dataset[Any]":
+        """Return a lazy dataset selecting ``key`` from each row.
+
+        Useful for dict rows (``key`` is a column name) or sequence rows
+        (``key`` is an index).
+        """
+        return self.map(lambda row: row[key])
+
+    def select(self, *keys: Any) -> "Dataset[Any]":
+        """Return a lazy dataset projecting selected columns from each row.
+
+        For dict rows, keys are column names. For sequence rows, keys are
+        indexes. When one key is provided, each item is the selected value.
+        When multiple keys are provided, each item is a list of selected values.
+        """
+        if len(keys) == 0:
+            raise ValueError("select() requires at least one key")
+        if len(keys) == 1 and isinstance(keys[0], (list, tuple)):
+            keys = tuple(keys[0])
+        if len(keys) == 1:
+            key = keys[0]
+            return self.map(lambda row: row[key])
+        return self.map(lambda row: [row[key] for key in keys])
+
+    def batch(self, size: int, *, drop_last: bool = False) -> "Dataset[list[T]]":
+        """Return a lazy dataset of batches (lists of items).
+
+        Args:
+            size: Number of items per batch. Must be positive.
+            drop_last: When True, drop the final batch if it is smaller than
+                ``size``.
+        """
+        if not isinstance(size, int) or size <= 0:
+            raise ValueError("batch size must be a positive integer")
+
+        def _batched() -> Iterator[list[T]]:
+            chunk: list[T] = []
+            for item in self:
+                chunk.append(item)
+                if len(chunk) == size:
+                    yield chunk
+                    chunk = []
+            if chunk and not drop_last:
+                yield chunk
+
+        return Dataset(_batched())
+
+    def shuffle(self, *, seed: int | None = None) -> "Dataset[T]":
+        """Return a new dataset with items in shuffled order.
+
+        This materializes the dataset because shuffling requires full access.
+        """
+        import random
+
+        items = list(self)
+        random.Random(seed).shuffle(items)
+        return Dataset(items)
+
+    def to_array(self) -> Any:
+        """Materialize the dataset into a ``snakeml.structs.Array``.
+
+        Returns:
+            An :class:`~snakeml.structs.array.array.Array` containing the
+            dataset items.
+        """
+        from snakeml.structs import Array
+
+        return Array(list(self))

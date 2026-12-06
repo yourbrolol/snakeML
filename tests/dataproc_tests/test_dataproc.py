@@ -256,3 +256,72 @@ class ConvertTests(unittest.TestCase):
         rows = read_csv(path, has_header=True, convert=lambda v: int(v) * 10)
 
         self.assertEqual(rows, [{"a": 10, "b": 20}, {"a": 30, "b": 40}])
+
+
+class DatasetTransformTests(unittest.TestCase):
+    def test_map_is_lazy(self):
+        reads = []
+
+        def source():
+            for value in [1, 2, 3]:
+                reads.append(value)
+                yield value
+
+        ds = Dataset(source()).map(lambda x: x * 10)
+
+        self.assertEqual(reads, [])
+        self.assertEqual(ds[0], 10)
+        self.assertEqual(reads, [1])
+        self.assertEqual(list(ds), [10, 20, 30])
+        self.assertEqual(reads, [1, 2, 3])
+
+    def test_filter_select_column(self):
+        ds = Dataset([
+            {"x": 0, "y": 1},
+            {"x": 1, "y": 3},
+            {"x": 2, "y": 5},
+        ])
+
+        filtered = ds.filter(lambda row: row["x"] > 0)
+        self.assertEqual(list(filtered), [{"x": 1, "y": 3}, {"x": 2, "y": 5}])
+
+        self.assertEqual(list(ds.select("x")), [0, 1, 2])
+        self.assertEqual(list(ds.select("x", "y")), [[0, 1], [1, 3], [2, 5]])
+        self.assertEqual(list(ds.column("y")), [1, 3, 5])
+
+    def test_batch_lazy_and_drop_last(self):
+        ds = Dataset(range(5))
+        batches = ds.batch(2)
+
+        self.assertEqual(batches[0], [0, 1])
+        self.assertEqual(len(batches._cache), 1)  # lazy
+        self.assertEqual(list(batches), [[0, 1], [2, 3], [4]])
+
+        dropped = Dataset(range(5)).batch(2, drop_last=True)
+        self.assertEqual(list(dropped), [[0, 1], [2, 3]])
+
+    def test_shuffle_materializes_and_uses_seed(self):
+        ds = Dataset([1, 2, 3, 4, 5])
+        a = ds.shuffle(seed=42)
+        b = ds.shuffle(seed=42)
+        c = ds.shuffle(seed=1)
+
+        self.assertEqual(list(a), list(b))
+        self.assertNotEqual(list(a), list(c))
+        self.assertCountEqual(list(a), [1, 2, 3, 4, 5])
+
+    def test_to_array(self):
+        from snakeml.structs import Array
+
+        ds = Dataset([
+            {"x": 0, "y": 1},
+            {"x": 1, "y": 3},
+            {"x": 2, "y": 5},
+        ])
+        xs = ds.select("x").to_array()
+        xys = ds.select("x", "y").to_array()
+
+        self.assertIsInstance(xs, Array)
+        self.assertEqual(xs.shape, (3,))
+        self.assertEqual(xys.shape, (3, 2))
+        self.assertEqual(xys[0].tolist(), [0, 1])
