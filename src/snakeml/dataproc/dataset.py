@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Callable, Generic, Iterable, Iterator, TypeVar, overload
+from typing import Any, Callable, Generic, Iterable, Iterator, TypeVar, overload
 
 from .readers import iter_csv
 
@@ -46,7 +46,8 @@ class Dataset(Generic[T]):
         skip_rows: int = 0,
         strip: bool = False,
         skip_empty: bool = False,
-    ) -> "Dataset[list[str] | dict[str, str]]":
+        convert: bool | Callable[[str], Any] | None = False,
+    ) -> "Dataset[list[Any] | dict[str, Any]]":
         """Create a dataset that lazily reads rows from a CSV file.
 
         The file is read on demand as the dataset is iterated or indexed. Rows
@@ -61,6 +62,9 @@ class Dataset(Generic[T]):
             skip_rows: Number of initial rows to skip before reading.
             strip: When True, strip whitespace from each field.
             skip_empty: When True, skip empty rows.
+            convert: Optional value conversion applied at iteration time (after
+                stripping/normalization). Use ``True`` for built-in autoconversion
+                (int/float/string), or pass a callable ``callable(str) -> Any``.
 
         Returns:
             A lazily-loaded :class:`Dataset`.
@@ -75,6 +79,7 @@ class Dataset(Generic[T]):
                 skip_rows=skip_rows,
                 strip=strip,
                 skip_empty=skip_empty,
+                convert=convert,
             )
         )
 

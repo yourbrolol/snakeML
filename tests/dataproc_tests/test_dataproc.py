@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from snakeml.dataproc import Dataset, iter_csv, read_csv
+from snakeml.dataproc import Dataset, autoconvert, iter_csv, read_csv, train_test_split
 
 
 class IterCsvTests(unittest.TestCase):
@@ -156,3 +156,103 @@ class DatasetTests(unittest.TestCase):
         self.assertEqual(ds[0], ["a", "b"])
         self.assertEqual(ds[1], ["1", "2"])
         self.assertEqual(list(ds), [["a", "b"], ["1", "2"], ["3", "4"]])
+
+
+class TrainTestSplitTests(unittest.TestCase):
+    def test_split_sizes_with_fraction(self):
+        ds = Dataset(list(range(10)))
+
+        train, test = train_test_split(ds, test_size=0.2, shuffle=False)
+
+        self.assertEqual(list(train), [0, 1, 2, 3, 4, 5, 6, 7])
+        self.assertEqual(list(test), [8, 9])
+        self.assertEqual(len(train) + len(test), len(ds))
+
+    def test_split_sizes_with_int(self):
+        ds = Dataset(list(range(5)))
+
+        train, test = train_test_split(ds, test_size=2, shuffle=False)
+
+        self.assertEqual(list(train), [0, 1, 2])
+        self.assertEqual(list(test), [3, 4])
+
+    def test_shuffle_is_reproducible_with_seed(self):
+        ds = Dataset(list(range(20)))
+
+        train_a, test_a = train_test_split(ds, test_size=0.25, shuffle=True, seed=42)
+        train_b, test_b = train_test_split(ds, test_size=0.25, shuffle=True, seed=42)
+
+        self.assertEqual(list(train_a), list(train_b))
+        self.assertEqual(list(test_a), list(test_b))
+        self.assertCountEqual(list(train_a) + list(test_a), list(range(20)))
+
+    def test_split_works_on_lazy_csv_dataset(self):
+        handle = tempfile.NamedTemporaryFile("w", delete=False, encoding="utf-8", newline="")
+        try:
+            handle.write("x,y\n0,1\n1,3\n2,5\n3,7\n4,9\n")
+            path = handle.name
+        finally:
+            handle.close()
+        self.addCleanup(lambda: Path(path).unlink(missing_ok=True))
+
+        ds = Dataset.from_csv(path, has_header=True)
+        train, test = train_test_split(ds, test_size=2, shuffle=False, seed=0)
+
+        self.assertEqual(len(test), 2)
+        self.assertEqual(len(train), 3)
+        self.assertEqual(train[0], {"x": "0", "y": "1"})
+        self.assertEqual(test[0], {"x": "3", "y": "7"})
+        self.assertTrue(all(isinstance(row, dict) for row in train))
+
+    def test_invalid_test_size_raises(self):
+        ds = Dataset([1, 2, 3])
+        with self.assertRaises(ValueError):
+            train_test_split(ds, test_size=1.5)
+        with self.assertRaises(ValueError):
+            train_test_split(ds, test_size=5)
+
+
+class ConvertTests(unittest.TestCase):
+    def _write_csv(self, content: str) -> str:
+        handle = tempfile.NamedTemporaryFile("w", delete=False, encoding="utf-8", newline="")
+        try:
+            handle.write(content)
+            return handle.name
+        finally:
+            handle.close()
+
+    def test_autoconvert_basic_types(self):
+        self.assertEqual(autoconvert("42"), 42)
+        self.assertEqual(autoconvert("-3"), -3)
+        self.assertEqual(autoconvert("3.14"), 3.14)
+        self.assertEqual(autoconvert("1e3"), 1000.0)
+        self.assertEqual(autoconvert("hello"), "hello")
+        self.assertEqual(autoconvert(""), "")
+
+    def test_iter_csv_convert_dict_rows_at_iteration_time(self):
+        path = self._write_csv("x,y,label\n1,2.5,foo\n-3,4.0,bar\n")
+        self.addCleanup(lambda: Path(path).unlink(missing_ok=True))
+
+        rows = iter_csv(path, has_header=True, convert=True)
+
+        first = next(rows)
+        self.assertEqual(first, {"x": 1, "y": 2.5, "label": "foo"})
+        self.assertIsInstance(first["x"], int)
+        self.assertIsInstance(first["y"], float)
+
+    def test_dataset_from_csv_convert_with_strip(self):
+        path = self._write_csv("x ; y\n 1 ; 2 \n 3 ; 4 \n")
+        self.addCleanup(lambda: Path(path).unlink(missing_ok=True))
+
+        ds = Dataset.from_csv(path, delimiter=";", has_header=True, strip=True, convert=True)
+
+        self.assertEqual(ds[0], {"x": 1, "y": 2})
+        self.assertEqual(ds[1], {"x": 3, "y": 4})
+
+    def test_custom_convert_callable(self):
+        path = self._write_csv("a,b\n1,2\n3,4\n")
+        self.addCleanup(lambda: Path(path).unlink(missing_ok=True))
+
+        rows = read_csv(path, has_header=True, convert=lambda v: int(v) * 10)
+
+        self.assertEqual(rows, [{"a": 10, "b": 20}, {"a": 30, "b": 40}])
