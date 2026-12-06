@@ -12,7 +12,8 @@
 
 ## Other
 ### In progress (name -> branch name)
-- BRUTALLY test primary library components (autotests AND manually) -> (no branch)
+- BRUTALLY test primary library components (autotests AND manually) -> main
+- Implement basic data processing -> feat/dataproc
 
 ### Investigating (name -> user : Optional)
 
