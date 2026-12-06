@@ -1,3 +1,4 @@
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -325,3 +326,126 @@ class DatasetTransformTests(unittest.TestCase):
         self.assertEqual(xs.shape, (3,))
         self.assertEqual(xys.shape, (3, 2))
         self.assertEqual(xys[0].tolist(), [0, 1])
+
+
+class DatasetScalingTests(unittest.TestCase):
+    def test_standard_scaling_and_descaling_sequence_rows(self):
+        ds = Dataset([[1.0, 10.0], [2.0, 20.0], [3.0, 30.0]])
+
+        scaled = ds.scale()
+
+        self.assertEqual(scaled.scaler.method, "standard")
+        self.assertEqual(scaled.scaler.columns, (0, 1))
+
+        expected = [-math.sqrt(1.5), 0.0, math.sqrt(1.5)]
+        for row_index, row in enumerate(scaled):
+            for value in row:
+                self.assertAlmostEqual(value, expected[row_index])
+
+        restored = list(scaled.descale())
+        self.assertEqual(restored, [[1.0, 10.0], [2.0, 20.0], [3.0, 30.0]])
+
+        # The scaler can invert individual model outputs as well.
+        self.assertEqual(scaled.scaler.inverse_transform([0.0, 0.0]), [2.0, 20.0])
+        self.assertEqual(scaled.scaler.descale([0.0, 0.0]), [2.0, 20.0])
+
+    def test_standard_scaling_centers_each_column_independently(self):
+        scaled = Dataset([[0.0, 100.0], [2.0, 300.0]]).scale()
+
+        rows = list(scaled)
+        self.assertEqual([row[0] for row in rows], [-1.0, 1.0])
+        self.assertEqual([row[1] for row in rows], [-1.0, 1.0])
+
+    def test_scaling_dict_rows_leaves_non_numeric_columns_untouched(self):
+        ds = Dataset([
+            {"x": 1.0, "label": "a"},
+            {"x": 3.0, "label": "b"},
+        ])
+
+        scaled = ds.scale()
+
+        self.assertEqual(scaled.scaler.columns, ("x",))
+        self.assertEqual(
+            list(scaled),
+            [
+                {"x": -1.0, "label": "a"},
+                {"x": 1.0, "label": "b"},
+            ],
+        )
+        self.assertEqual(list(scaled.descale()), list(ds))
+
+    def test_scaling_selected_columns_only(self):
+        ds = Dataset([
+            {"x": 1.0, "y": 100.0},
+            {"x": 3.0, "y": 300.0},
+        ])
+
+        scaled = ds.scale(columns="x")
+
+        self.assertEqual(scaled.scaler.columns, ("x",))
+        self.assertEqual(list(scaled), [
+            {"x": -1.0, "y": 100.0},
+            {"x": 1.0, "y": 300.0},
+        ])
+
+    def test_minmax_scaling_and_descaling_scalar_rows(self):
+        ds = Dataset([1.0, 2.0, 3.0])
+
+        scaled = ds.scale(method="minmax")
+
+        self.assertEqual(list(scaled), [0.0, 0.5, 1.0])
+        self.assertEqual(list(scaled.descale()), [1.0, 2.0, 3.0])
+
+    def test_constant_columns_do_not_divide_by_zero(self):
+        scaled = Dataset([[5.0, 1.0], [5.0, 2.0]]).scale()
+
+        self.assertEqual([row[0] for row in scaled], [0.0, 0.0])
+        self.assertEqual(list(scaled.descale()), [[5.0, 1.0], [5.0, 2.0]])
+
+    def test_tuple_rows_keep_their_type(self):
+        scaled = Dataset([(1.0,), (3.0,)]).scale()
+
+        self.assertIsInstance(scaled[0], tuple)
+        self.assertEqual(list(scaled.descale()), [(1.0,), (3.0,)])
+
+    def test_scaler_can_be_reused_on_another_dataset(self):
+        train = Dataset([1.0, 2.0, 3.0])
+        test = Dataset([4.0])
+        scaler = train.fit_scaler()
+
+        scaled_train = train.scale(scaler=scaler)
+        scaled_test = test.scale(scaler=scaler)
+
+        self.assertAlmostEqual(
+            scaled_test[0],
+            (4.0 - 2.0) / math.sqrt(2.0 / 3.0),
+        )
+        self.assertEqual(list(scaled_train.descale()), list(train))
+        self.assertEqual(list(scaled_test.descale()), list(test))
+
+    def test_descalc_accepts_an_explicit_scaler(self):
+        ds = Dataset([1.0, 2.0, 3.0])
+        scaler = ds.fit_scaler()
+        scaled = ds.map(scaler.transform)
+
+        self.assertEqual(list(scaled.descale(scaler)), list(ds))
+
+    def test_scaling_rejects_invalid_datasets(self):
+        with self.assertRaises(ValueError):
+            Dataset([]).scale()
+
+        with self.assertRaises(ValueError):
+            Dataset([{"label": "a"}, {"label": "b"}]).scale()
+
+        with self.assertRaises(TypeError):
+            Dataset([{"label": "a"}]).scale(columns="label")
+
+        with self.assertRaises(ValueError):
+            Dataset([[1.0, 2.0]]).scale(columns=5)
+
+        with self.assertRaises(ValueError):
+            Dataset([[1.0, 2.0], [3.0]]).scale()
+
+    def test_descalc_requires_a_scaler(self):
+        with self.assertRaises(ValueError):
+            Dataset([1.0, 2.0]).descale()

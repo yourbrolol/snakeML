@@ -239,6 +239,26 @@ class OptimizerTests(unittest.TestCase):
         for value in layer.params["b"].tolist():
             self.assertAlmostEqual(value, -0.099999999)
 
+    def test_adam_keeps_separate_moments_for_each_layer(self):
+        first = _set(
+            Linear(2, 3),
+            [[1.0, 1.0], [1.0, 1.0], [1.0, 1.0]],
+            [0.0, 0.0, 0.0],
+        )
+        second = _set(Linear(3, 1), [[1.0, 1.0, 1.0]], [0.0])
+        first.grads["w"] = Array.ones((3, 2))
+        first.grads["b"] = Array.ones(3)
+        second.grads["w"] = Array.ones((1, 3))
+        second.grads["b"] = Array.ones(1)
+
+        optimizer = Adam([first, second], lr=0.1)
+        optimizer.step()
+
+        self.assertEqual(optimizer.m["0.w"].shape, (3, 2))
+        self.assertEqual(optimizer.m["0.b"].shape, (3,))
+        self.assertEqual(optimizer.m["1.w"].shape, (1, 3))
+        self.assertEqual(optimizer.m["1.b"].shape, (1,))
+
     def test_zero_grad_clears_layer_gradients(self):
         layer = self._linear_with_grads()
         optimizer = SGD([layer], lr=0.1)

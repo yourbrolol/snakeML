@@ -1,8 +1,20 @@
 from __future__ import annotations
 
-from typing import Any, Callable, Generic, Iterable, Iterator, TypeVar, overload
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Generic,
+    Iterable,
+    Iterator,
+    TypeVar,
+    overload,
+)
 
 from .readers import iter_csv
+
+if TYPE_CHECKING:
+    from .scaling import Scaler
 
 T = TypeVar("T")
 
@@ -23,6 +35,7 @@ class Dataset(Generic[T]):
         self._cache: list[T] = []
         self._source: Iterator[T] | None = None
         self._exhausted: bool = False
+        self._scaler: Scaler | None = None
 
         if isinstance(source, list):
             # Already materialized: keep an independent cache copy.
@@ -243,6 +256,123 @@ class Dataset(Generic[T]):
         items = list(self)
         random.Random(seed).shuffle(items)
         return Dataset(items)
+
+    @property
+    def scaler(self) -> "Scaler | None":
+        """The scaler attached by :meth:`scale`, if any."""
+        return self._scaler
+
+    def fit_scaler(
+        self,
+        *,
+        method: str = "standard",
+        columns: Any = None,
+        epsilon: float = 1e-12,
+    ) -> "Scaler":
+        """Fit a scaler on this dataset without transforming it.
+
+        This materializes the dataset because fitting requires statistics over
+        every row.
+
+        Args:
+            method: ``"standard"`` for z-score scaling (subtract the mean,
+                divide by the population standard deviation) or ``"minmax"``
+                for scaling into ``[0, 1]``.
+            columns: Column names for dict rows or indices for sequence rows.
+                When omitted, every numeric column is scaled. A single string
+                or integer selects one column.
+            epsilon: Scale threshold below which a column is treated as
+                constant. Constant columns are mapped to zero instead of
+                dividing by zero.
+
+        Returns:
+            A fitted :class:`~snakeml.dataproc.scaling.Scaler`.
+        """
+        from .scaling import Scaler
+
+        return Scaler.fit(
+            self,
+            method=method,
+            columns=columns,
+            epsilon=epsilon,
+        )
+
+    def scale(
+        self,
+        *,
+        method: str = "standard",
+        columns: Any = None,
+        epsilon: float = 1e-12,
+        scaler: "Scaler | None" = None,
+    ) -> "Dataset[Any]":
+        """Return a lazily transformed dataset with numeric columns scaled.
+
+        Scaling keeps features on comparable ranges so gradients do not
+        explode when columns use very different units (for example square
+        metres, room counts, and prices). The fitted scaler is attached to the
+        returned dataset as :attr:`scaler`, so :meth:`descale` can restore the
+        original values.
+
+        The source dataset is materialized once to compute the statistics;
+        transformed rows are produced on demand. To reuse training statistics
+        on a test split, fit once and pass the result as ``scaler``.
+
+        Args:
+            method: ``"standard"`` for z-score scaling or ``"minmax"`` for
+                scaling into ``[0, 1]``. Ignored when ``scaler`` is provided.
+            columns: Column names for dict rows or indices for sequence rows.
+                When omitted, every numeric column is scaled. Non-numeric
+                columns are left untouched unless explicitly selected. Ignored
+                when ``scaler`` is provided.
+            epsilon: Scale threshold below which a column is treated as
+                constant. Ignored when ``scaler`` is provided.
+            scaler: An already fitted scaler to apply. Use this to transform a
+                test set with statistics learned from the training set.
+
+        Returns:
+            A new :class:`Dataset` with scaled rows.
+
+        Example:
+            >>> scaled = Dataset([[1.0], [2.0], [3.0]]).scale()
+            >>> scaled.scaler.inverse_transform([0.0])
+            [2.0]
+        """
+        if scaler is None:
+            scaler = self.fit_scaler(
+                method=method,
+                columns=columns,
+                epsilon=epsilon,
+            )
+        scaled = self.map(scaler.transform)
+        scaled._scaler = scaler
+        return scaled
+
+    def descale(self, scaler: "Scaler | None" = None) -> "Dataset[Any]":
+        """Return a lazily transformed dataset with scaling undone.
+
+        Args:
+            scaler: Scaler to invert. When omitted, the scaler attached by
+                :meth:`scale` is used.
+
+        Returns:
+            A new :class:`Dataset` with the original values restored.
+
+        Raises:
+            ValueError: If no scaler is attached and none is provided.
+
+        Example:
+            >>> scaled = Dataset([1.0, 2.0, 3.0]).scale(method="minmax")
+            >>> list(scaled.descale())
+            [1.0, 2.0, 3.0]
+        """
+        if scaler is None:
+            scaler = self._scaler
+        if scaler is None:
+            raise ValueError(
+                "descale requires a fitted scaler; call scale() first or pass "
+                "a scaler explicitly"
+            )
+        return self.map(scaler.inverse_transform)
 
     def to_array(self) -> Any:
         """Materialize the dataset into a ``snakeml.structs.Array``.

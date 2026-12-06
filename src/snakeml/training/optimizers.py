@@ -116,8 +116,8 @@ class Adam(Optimizer):
         beta1: Exponential decay rate for the first moment (m).
         beta2: Exponential decay rate for the second moment (v).
         epsilon: Numerical stabilizer in the update denominator.
-        m: First moment estimates keyed by dotted parameter path.
-        v: Second moment estimates keyed by dotted parameter path.
+        m: First moment estimates keyed by layer index and dotted parameter path.
+        v: Second moment estimates keyed by layer index and dotted parameter path.
         t: Number of ``step`` calls performed (for bias correction).
     """
 
@@ -150,23 +150,30 @@ class Adam(Optimizer):
 
         self.t += 1
 
-        for layer in self.layers:
+        for layer_index, layer in enumerate(self.layers):
             if not layer.params or not layer.grads:
                 continue
 
             for path, params, key, grad in self._recursive_items(
                 layer.params, layer.grads
             ):
-                if path not in self.m:
-                    self.m[path] = Array.zeros(grad.shape)
-                    self.v[path] = Array.zeros(grad.shape)
+                # Layers commonly share parameter names ("w", "b"), so the
+                # layer index is needed to keep their moment buffers separate.
+                state_key = f"{layer_index}.{path}"
+                if state_key not in self.m:
+                    self.m[state_key] = Array.zeros(grad.shape)
+                    self.v[state_key] = Array.zeros(grad.shape)
 
-                self.m[path] = self.beta1 * self.m[path] + (1 - self.beta1) * grad
+                self.m[state_key] = (
+                    self.beta1 * self.m[state_key] + (1 - self.beta1) * grad
+                )
 
-                self.v[path] = self.beta2 * self.v[path] + (1 - self.beta2) * (grad**2)
+                self.v[state_key] = self.beta2 * self.v[state_key] + (
+                    1 - self.beta2
+                ) * (grad**2)
 
-                m_hat = self.m[path] / (1 - self.beta1**self.t)
-                v_hat = self.v[path] / (1 - self.beta2**self.t)
+                m_hat = self.m[state_key] / (1 - self.beta1**self.t)
+                v_hat = self.v[state_key] / (1 - self.beta2**self.t)
 
                 params[key] -= self.lr * m_hat / (v_hat**0.5 + self.epsilon)
 
