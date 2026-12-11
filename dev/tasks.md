@@ -7,6 +7,7 @@
 
 ### Medium
 - Revise and rewrite the documentation (+ comments, docstrings)
+- Make matlib ops as classes (allows batch processing)
 
 ### Low
 
